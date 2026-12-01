@@ -48,6 +48,12 @@ function sanitizeEntry(entry) {
   // Reserved by /new or auto-new: the session id exists but no Agent has been
   // created for it yet, so the next deliver must create instead of resume.
   if (entry.pending === true) sanitized.pending = true
+  // Preset the currently mapped session records; kept apart from `presetId`
+  // (the peer's choice for the next session) so a resume cannot revert it
+  // (issue #93).
+  if (typeof entry.sessionPreset === 'string' && entry.sessionPreset !== '') {
+    sanitized.sessionPreset = entry.sessionPreset
+  }
   return sanitized
 }
 

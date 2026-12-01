@@ -58,9 +58,12 @@ parseCommand('/wat')                    // { kind:'unknown', name:'wat' }
 - 文案 helper 统一放在 `commands.mjs`，避免 index 与测试各写一套：`formatNewSessionNotice`、
   `formatStopReply`、`formatModelReply`、`formatPresetReply`、`formatPresetInfo`、`formatPresetResetReply`、
   `formatNotifyReply`、`formatStatus`、`helpText`、`unknownCommandText`。
-- `/preset` 三种用法的语义（#93）：**peer 级覆盖**，只写该 peer 的状态，不改全局 `defaultPreset`；
-  `reset` 删除覆盖（`delete state.presetId`）后下一次新建会话回落到全局默认。三种用法都只影响**下一次新建**，
-  当前会话继续用自己在 session log 里记录的 preset（`/new` 才切换）。
+- `/preset` 三种用法的语义（#93）：**peer 级覆盖**，只写该 peer 的 `state.presetId`，不改全局 `defaultPreset`；
+  `reset` 删除 `presetId` 后下一次新建会话回落到全局默认。三种用法都只影响**下一次新建**，
+  当前会话继续用自己在 session log 里记录的 preset（映射里的 `sessionPreset`，`/new` 才切换）。
+- `presetId`（peer 选择）与 `sessionPreset`（当前会话记录值）分开落盘：恢复/重用会话时 `presetId`
+  **不会被会话记录值回写**，所以「设了 peer preset、还没 `/new` 就重启（或空闲回收后再来消息）」
+  选择仍然保留；`/status` 的「预设」显示会话实际运行的 `sessionPreset`。
 - `/help` 静态文案 ≤1,500 字（单测断言）。
 
 ## 4. 自动换新（001 §4.3）

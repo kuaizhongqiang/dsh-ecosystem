@@ -11,7 +11,9 @@
 
 **文档**：`dsh-weixin/docs/001-design.md`（§4.2 默认 preset、§6 `/preset` 三用法、§12 `defaultPreset` 默认值、新增 §12.1 preset 声明面）、`docs/009-commands.md`（三用法 + helper + peer 级语义）、README 进度。
 
-**验证**：插件单测 `node --test test/*.test.mjs client/test/*.test.mjs` → 294 pass / 0 fail；`--dump-config` 确认 `preset-weixin` 可解析；本机运行实例真机现象见 `dsh-weixin/docs/acceptance/2026-12-01.md`。
+**验证**：插件单测 `node --test test/*.test.mjs client/test/*.test.mjs` → 298 pass / 0 fail；`--dump-config` 确认 `preset-weixin` 可解析。真机（13:41 重启后）：live 名册出现 `preset-weixin`、新会话 `agentPreset=weixin`、`/preset` 回显当前/覆盖/全局 + 名册、微信里「问我一个问题」只回一条纯文本且工具面没有 `ask_user_question`/计划模式、人格前缀含 `Channel rules`。详见 `dsh-weixin/docs/acceptance/2026-12-01.md`。
+
+**真机发现的缺陷与修复**（已并入本次发布重打 tag）：恢复/重用已有会话时，bridge 会把会话日志里记录的 preset 回写到映射的 `presetId`，于是「`/preset <id>` 之后还没 `/new` 就重启」会丢选择——正是 #93 的验收项。现拆成 `presetId`（peer 对下一次新建的选择，只由 `/preset`/`/preset reset` 改）与 `sessionPreset`（当前会话记录值，只用于展示），恢复路径不再回写；`/status` 的「预设」显示会话实际值。补 4 个单测（294 → 298）。
 
 ## 2026-12-01 v0.12.0 发布（dsh-weixin 入清单；发布不再含 dsh 本体/桌面版）
 

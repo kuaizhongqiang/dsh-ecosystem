@@ -145,14 +145,20 @@ export function formatPresetResetReply(defaultPresetId) {
 
 /**
  * Render `/preset` without arguments: the peer's effective preset plus the roster.
- * @param {{ current?: string, configured?: string, presets?: Array<{ id: string, name?: string, broken?: string }> }} facts
+ * @param {{ session?: string, current?: string, override?: string, configured?: string,
+ *   presets?: Array<{ id: string, name?: string, broken?: string }> }} facts
  */
 export function formatPresetInfo(facts = {}) {
-  const current = typeof facts.current === 'string' && facts.current !== '' ? facts.current : null
+  const pick = (value) => (typeof value === 'string' && value !== '' ? value : null)
+  // `session`: the preset the running session records; `override`: the peer's own
+  // choice for the next session (`/preset <id>`). `current` stays accepted for
+  // older callers.
+  const session = pick(facts.session) ?? pick(facts.current)
+  const override = pick(facts.override)
   const configured = typeof facts.configured === 'string' && facts.configured !== '' ? facts.configured : null
   const lines = ['📱 预设']
-  lines.push(`本会话：${current ?? '未记录（下一条消息按默认创建）'}`)
-  lines.push(`本 peer 覆盖：${current && configured && current !== configured ? current : '未单独设置（跟随全局）'}`)
+  lines.push(`本会话：${session ?? '未记录（下一条消息按默认创建）'}`)
+  lines.push(`本 peer 覆盖：${override ?? '未单独设置（跟随全局）'}`)
   lines.push(`全局默认：${configured ?? '未知'}`)
   const presets = Array.isArray(facts.presets) ? facts.presets : []
   if (presets.length > 0) {
@@ -198,7 +204,8 @@ function formatDuration(ms) {
  * @param {string} [facts.sessionId]
  * @param {number} [facts.generation]
  * @param {number} [facts.turns]
- * @param {string} [facts.presetId]
+ * @param {string} [facts.presetId] - the peer's choice for the next session.
+ * @param {string} [facts.sessionPreset] - the preset the running session records.
  * @param {string} [facts.model]
  * @param {string} [facts.accountStatus]
  * @param {number} [facts.contextUsage] - ratio (0..1) or percent.
@@ -224,8 +231,12 @@ export function formatStatus(facts = {}) {
     lines.push('会话：尚未建立（下一条消息新建）')
   }
   lines.push(`轮次：${Number.isSafeInteger(facts.turns) ? facts.turns : 0}`)
+  const presetLabel =
+    typeof facts.sessionPreset === 'string' && facts.sessionPreset !== ''
+      ? facts.sessionPreset
+      : facts.presetId
   lines.push(
-    `预设：${typeof facts.presetId === 'string' && facts.presetId !== '' ? facts.presetId : '默认'}` +
+    `预设：${typeof presetLabel === 'string' && presetLabel !== '' ? presetLabel : '默认'}` +
       `　模型：${typeof facts.model === 'string' && facts.model !== '' ? facts.model : '跟随预设'}`,
   )
   lines.push(`上下文：${formatPercent(facts.contextUsage)}`)

@@ -56,8 +56,13 @@ Client 插件：Settings → 微信（账号、二维码、行为、安全、通
 
 ```
 key = `${accountId}:${peerUserId}`        // peerUserId 形如 o9cq...@im.wechat
-state = { sessionId, presetId, model?, createdAt, lastActiveAt, turns, title }
+state = { sessionId, generation, presetId, sessionPreset, model?, createdAt, lastActiveAt, turns, title }
 ```
+
+- `presetId` = 本 peer 对**下一次新建会话**的选择（`/preset <id>` 写入，`/preset reset` 删除）；
+  `sessionPreset` = 当前映射会话**自己记录**的 preset，仅供 `/preset`、`/status` 展示。
+  两者分开存：恢复/重用已有会话时只用 `sessionPreset` 重挂 preset，**绝不回写 `presetId`**，
+  否则「设了 peer preset 但还没 /new 就重启」会把选择冲掉（issue #93 的实测反馈）。
 
 - 落盘：`$DSH_HOME/weixin/state.json`（0600，只存映射与游标，**不存消息正文**）。
 - 首次消息：`ctx.agents.create({ sessionId, setup: mountPreset(presetId) })` → 记录 sessionId。

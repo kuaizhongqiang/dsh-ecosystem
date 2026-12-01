@@ -191,7 +191,10 @@ test('restart resumes the mapped session with its recorded preset', async (t) =>
   assert.equal(ctx.resumeCalls.length, 1)
   assert.equal(ctx.resumeCalls[0].resumeSessionId, created.sessionId)
   assert.equal(ctx.mounts.at(-1).presetId, 'minimal')
-  assert.equal((await second.state(PEER)).presetId, 'minimal')
+  // The session keeps its recorded preset, but the peer's choice for the *next*
+  // session is not rewritten by a resume (issue #93).
+  assert.equal((await second.state(PEER)).sessionPreset, 'minimal')
+  assert.equal((await second.state(PEER)).presetId, 'standard')
   assert.deepEqual(events.map((event) => event.payload), [
     {
       peer: PEER,

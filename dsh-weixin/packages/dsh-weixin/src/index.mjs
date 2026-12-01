@@ -1112,7 +1112,15 @@ export class WeixinHost {
         await this.#sendText(
           peer,
           formatPresetInfo({
-            current: mapping?.presetId ?? '',
+            // `sessionPreset` = preset the running session records; `presetId` =
+            // the peer's choice for the next session (issue #93).
+            session: mapping?.sessionPreset ?? mapping?.presetId ?? '',
+            override:
+              typeof mapping?.presetId === 'string' &&
+              mapping.presetId !== '' &&
+              mapping.presetId !== cfg.defaultPreset
+                ? mapping.presetId
+                : '',
             configured: cfg.defaultPreset,
             presets,
           }),

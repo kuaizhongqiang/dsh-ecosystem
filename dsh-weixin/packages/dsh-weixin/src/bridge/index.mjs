@@ -352,6 +352,9 @@ export class SessionBridge {
         title: null,
         pending: true,
       }
+      // The new generation has no session yet, so a stale "session preset" must
+      // not leak into `/preset` info.
+      delete next.sessionPreset
       await this.#store.set(key, next)
       const live = this.#live.get(key)
       if (live) this.#retire(key, live)
@@ -418,6 +421,10 @@ export class SessionBridge {
       const state = await this.#store.get(key)
       if (!state) throw new Error('cannot switch preset before the peer has a session')
       const next = { ...state }
+      // `presetId` is the peer's choice for the *next* session. It is never
+      // overwritten from a session's recorded preset, so the choice survives a
+      // restart or an idle re-open (issue #93); the running session keeps the
+      // preset recorded in its own log (exposed as `sessionPreset`).
       if (value === '') delete next.presetId
       else next.presetId = value
       await this.#store.set(key, next)
@@ -570,6 +577,22 @@ export class SessionBridge {
     return model === base.model ? base : { ...base, model }
   }
 
+  /**
+   * Record the preset the currently open Session runs (`sessionPreset`) without
+   * touching the peer's explicit choice (`presetId`, issue #93). The session log
+   * stays authoritative for *this* session; `presetId` stays authoritative for
+   * the *next* one, so a restart cannot revert a `/preset` made after the last
+   * `/new`.
+   */
+  #withSessionPreset(state, recorded) {
+    const previous =
+      typeof state?.sessionPreset === 'string' && state.sessionPreset !== ''
+        ? state.sessionPreset
+        : state?.presetId
+    const sessionPreset = recorded ?? previous ?? this.#configuredPresetId
+    return { ...state, sessionPreset }
+  }
+
   #withoutInitiator(operation) {
     const agents = this.#ctx.agents
     return typeof agents.withoutInitiator === 'function'
@@ -615,15 +638,11 @@ export class SessionBridge {
       }
       const existing = this.#ctx.agents?.get?.(state.sessionId)
       if (existing) {
-        const recorded = recordedPreset(this.#ctx, existing.session) ?? state.presetId
-        const live = this.#track(
-          key,
-          { ...state, presetId: recorded ?? this.#configuredPresetId },
-          existing,
-          null,
-          true,
-        )
-        if (recorded !== state.presetId) await this.#store.set(key, live.state)
+        const next = this.#withSessionPreset(state, recordedPreset(this.#ctx, existing.session))
+        const live = this.#track(key, next, existing, null, true)
+        if (next.presetId !== state.presetId || next.sessionPreset !== state.sessionPreset) {
+          await this.#store.set(key, live.state)
+        }
         return live
       }
       try {
@@ -635,14 +654,11 @@ export class SessionBridge {
           }),
         )
         const presetId = recordedPreset(this.#ctx, handle.agent.session) ?? state.presetId
-        const live = this.#track(
-          key,
-          { ...state, presetId: presetId ?? this.#configuredPresetId },
-          handle.agent,
-          handle,
-          true,
-        )
-        if (presetId !== state.presetId) await this.#store.set(key, live.state)
+        const next = this.#withSessionPreset(state, presetId)
+        const live = this.#track(key, next, handle.agent, handle, true)
+        if (next.presetId !== state.presetId || next.sessionPreset !== state.sessionPreset) {
+          await this.#store.set(key, live.state)
+        }
         return live
       } catch (err) {
         this.#log(
@@ -669,9 +685,10 @@ export class SessionBridge {
   }
 
   async #createAgent(key, { base, generation, sessionId, replacedSessionId, reason }) {
-    const presetId = replacedSessionId
-      ? this.#configuredPresetId
-      : (base?.presetId ?? this.#configuredPresetId)
+    // The peer's own choice (`/preset`) outlives a failed resume: a recreated
+    // session keeps the peer preset instead of silently falling back to the
+    // configured default.
+    const presetId = base?.presetId ?? this.#configuredPresetId
     // The plugin owns the default workspace; a create needs it to exist before
     // the session header records it. A resumed session keeps its header cwd.
     await mkdir(this.#cwd, { recursive: true, mode: 0o700 })
@@ -688,6 +705,7 @@ export class SessionBridge {
       sessionId,
       generation,
       presetId,
+      sessionPreset: presetId,
       cwd: sessionCwd(handle.agent) ?? this.#cwd,
       model: base?.model ?? this.#agentOptions?.model ?? null,
       createdAt: base?.createdAt || now,
@@ -730,7 +748,8 @@ export class SessionBridge {
       peer: key,
       sessionId,
       resumed,
-      presetId: state.presetId ?? this.#configuredPresetId,
+      // What this session actually runs, not the peer's choice for the next one.
+      presetId: state.sessionPreset ?? state.presetId ?? this.#configuredPresetId,
     })
     return live
   }

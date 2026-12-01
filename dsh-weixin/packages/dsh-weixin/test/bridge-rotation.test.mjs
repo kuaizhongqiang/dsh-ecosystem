@@ -170,6 +170,55 @@ test('setModel and setPreset require an existing session', async (t) => {
   assert.equal(cleared.presetId, undefined)
 })
 
+test('a peer preset override survives a bridge restart (issue #93)', async (t) => {
+  const dir = await makeTempDir()
+  const ctx = new FakeContext()
+  const first = await makeBridge(t, { dir, ctx })
+  const created = await first.bridge.deliver(PEER, { text: 'one' })
+  await first.bridge.setPreset(PEER, 'minimal')
+  await first.bridge.close()
+
+  t.after(async () => {
+    await removeTempDir(dir)
+  })
+  const second = await makeBridge(t, { dir, ctx })
+  const resumed = await second.bridge.deliver(PEER, { text: 'two' })
+  assert.equal(resumed.sessionId, created.sessionId)
+  const state = await second.bridge.state(PEER)
+  // The running session keeps its own recorded preset …
+  assert.equal(state.sessionPreset, 'standard')
+  // … and the peer's choice for the next session is not rewritten by the resume.
+  assert.equal(state.presetId, 'minimal')
+
+  await second.bridge.rotate(PEER, { reason: 'manual' })
+  assert.equal((await second.bridge.state(PEER)).sessionPreset, undefined)
+  const fresh = await second.bridge.deliver(PEER, { text: 'three' })
+  assert.notEqual(fresh.sessionId, resumed.sessionId)
+  assert.equal(ctx.createCalls.at(-1).meta.agentPreset, 'minimal')
+})
+
+test('/preset reset survives a restart and follows the configured default', async (t) => {
+  const dir = await makeTempDir()
+  const ctx = new FakeContext()
+  const first = await makeBridge(t, { dir, ctx })
+  await first.bridge.deliver(PEER, { text: 'one' })
+  await first.bridge.setPreset(PEER, 'minimal')
+  await first.bridge.setPreset(PEER, '')
+  await first.bridge.close()
+
+  t.after(async () => {
+    await removeTempDir(dir)
+  })
+  const second = await makeBridge(t, { dir, ctx, presetId: 'weixin' })
+  await second.bridge.deliver(PEER, { text: 'two' })
+  assert.equal((await second.bridge.state(PEER)).sessionPreset, 'standard')
+
+  await second.bridge.rotate(PEER, { reason: 'manual' })
+  await second.bridge.deliver(PEER, { text: 'three' })
+  assert.equal(ctx.createCalls.at(-1).meta.agentPreset, 'weixin')
+  assert.equal(ctx.mounts.at(-1).presetId, 'weixin')
+})
+
 test('/new and auto-new share the same mapping rotation seam', async (t) => {
   let now = 10_000
   const { bridge, ctx } = await makeBridge(t, { now: () => now, idleTimeoutMs: 1_000 })

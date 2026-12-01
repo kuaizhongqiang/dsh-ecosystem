@@ -9,6 +9,7 @@ import {
   accountIdOf,
   formatNewSessionNotice,
   formatNotifyReply,
+  formatPresetInfo,
   formatPresetReply,
   formatStatus,
   formatStopReply,
@@ -283,4 +284,31 @@ test('reply helpers keep the 001 wording', () => {
   assert.equal(accountIdOf(''), '')
   assert.ok(unknownCommandText('x').includes(helpText()))
   assert.equal(formatStatus({ peer: PEER }).split('\n')[0], '📱 微信会话状态')
+})
+
+test('formatPresetInfo separates the session preset from the peer choice', () => {
+  const text = formatPresetInfo({
+    session: 'standard',
+    override: 'minimal',
+    configured: 'weixin',
+    presets: [
+      { id: 'weixin', name: '微信通道' },
+      { id: 'minimal', broken: 'roster missing' },
+    ],
+  })
+  assert.match(text, /本会话：standard/)
+  assert.match(text, /本 peer 覆盖：minimal/)
+  assert.match(text, /全局默认：weixin/)
+  assert.match(text, /可选：weixin 微信通道、minimal（当前不可用）/)
+  assert.match(text, /\/preset reset/)
+
+  // No override: the peer follows the global default (`/preset reset`).
+  const plain = formatPresetInfo({ session: 'weixin', configured: 'weixin', presets: [] })
+  assert.match(plain, /本 peer 覆盖：未单独设置（跟随全局）/)
+  assert.doesNotMatch(plain, /可选：/)
+})
+
+test('status prefers the preset the running session records', () => {
+  const text = formatStatus({ peer: PEER, presetId: 'minimal', sessionPreset: 'standard' })
+  assert.match(text, /预设：standard/)
 })
