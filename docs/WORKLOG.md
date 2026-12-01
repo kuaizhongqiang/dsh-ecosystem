@@ -1,5 +1,22 @@
 # dsh-launcher 生态计划 —— 工作日志
 
+## 2026-12-01 dsh-weixin 微信 IM 套件立项（设计定稿 + M9 派单）
+
+**用户决策**：常驻通道要和 dsh session 机制有机结合；只走 iLink（微信 ClawBot），设置页里放二维码 tab；单人单聊；专有 session；流式回复（需实测）；图片/语音/文件必须有（能否推按实测）；做成 dsh 生态的完整产品，放根目录专属文件夹；公开仓库按产品级安全考虑。
+
+### 已完成
+1. 调研：iLink 官方协议（腾讯 MIT npm 包 2.4.10）与 Octop 微信端实现，确认「MCP 只能拉、叫不醒 agent」，必须做进程内通道；产出一份调研底稿。
+2. 设计定稿：`dsh-weixin/`（README + docs/000 调研、001 设计、002 协议、003 安全、004 计划）。形态＝dsh 原生插件（协议库 `packages/ilink` + host 插件 + client 设置页 + 原生工具），不做 MCP 主形态、不另起 gateway 进程。
+3. 建 M9 里程碑（#5）+ EPIC #66 + 12 个实现 issue（#67–#78）+ 真机验收 #79，均写明范围红线（只改 `dsh-weixin/**`）。
+4. 派单 superagent（3088）：目标仓切到 `kuaizhongqiang/dsh-ecosystem`，授权 `KzqBotByDSHSuperAgent` push，executor prepare 改为本仓 worktree（fetch 失败回退本地 main），policy 允许 `kuaizhongqiang`，恢复处理；#67–#79 逐个 @ 派单；#78/#79 先停住等实现完成。
+
+### 下一步
+- 跟进 PR（11 个实现 issue 顺序执行），审阅后合并；#67 因首次 prepare 网络失败已重试。
+- 实现完成后安装插件、重启 dsh web，由用户微信扫码做 T1–T12 真机验收（限流/窗口/媒体/语音结论回写 002）。
+
+### 文件清单
+`dsh-weixin/README.md`、`dsh-weixin/docs/000-research.md`、`001-design.md`、`002-ilink-protocol.md`、`003-security.md`、`004-plan.md`
+
 ## 2026-11-27 记忆引擎 atomic/update 基线行缺陷修复 + admin 0.1.2（Windows 侧验收）
 
 **用户诉求**：「记忆系统这轮修好了 4 件事，你只需做 3 步操作」→ Windows 侧按 3 步落地并回传验收证据；

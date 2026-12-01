@@ -59,6 +59,6 @@ dsh-weixin/
 
 - [x] 调研：iLink 协议、Octop 微信端、dsh 侧 MCP/会话/审批/设置页 seam
 - [x] 设计：本目录四份文档
-- [ ] 里程碑与 issue（GitHub）
-- [ ] 实现（superagent 按 issue 开发）
+- [x] 里程碑与 issue（GitHub：M9 + #66–#79）
+- [ ] 实现（superagent 按 issue 开发，进行中）
 - [ ] 安装 + 微信扫码验收
