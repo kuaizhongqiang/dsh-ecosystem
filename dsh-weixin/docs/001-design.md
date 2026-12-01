@@ -86,7 +86,9 @@ state = { sessionId, presetId, model?, createdAt, lastActiveAt, turns, title }
   ```
 
   配置默认值只用于新建，不覆盖会话已记录的 preset；记录值已从 roster 删除时按「恢复失败」处理。
-- 记忆：会话 `cwd` 决定 task 桶；微信会话建议固定 `cwd`（默认 `$DSH_HOME`，设置页可配），并可通过 `/bind <task_id>`（v1.1）显式绑定记忆桶。
+- `cwd`：微信会话的默认工作目录是 `$DSH_HOME/weixin/workspace`（插件创建，0600 父目录），设置页可改；
+  它决定 fs 工具的相对路径与 agent-memory 的 cwd 派生桶名。想用某个项目的记忆桶，就把 `cwd` 指到那个项目目录（或后续用 `/bind`）。
+- 记忆：会话 `cwd` 决定 task 桶（绑定 > TASK_ID > cwd 目录名）；`/bind <task_id>` 列为 v1.1。
 
 ### 4.3 截断与生命周期（对应「截断和 new」）
 
@@ -151,7 +153,9 @@ ctx.on('session/event', (ev) => {
 三种来源，**共用 OutboundSender 与窗口检查**：
 
 1. **agent 主动**：`wechat_send_text` / `wechat_send_media` 工具（任何会话可用，但 recipient 必须是已知 chat，默认 owner）。
-2. **定时任务**：用 dsh 自带 schedule。推荐用法：`schedule_create(target: 'this_session')` 绑定到微信 peer 的会话；到点 agent 跑任务并调 `wechat_send_text`。插件不实现 cron。
+2. **定时任务**：用 dsh 自带 schedule（`target` 只有 `this_session`/`new_once`/`new`，**不能**指定任意微信会话）。
+   正确用法：定时任务在自己的会话里跑，到点由 agent 调 `wechat_send_text` / `wechat_send_media` 推送；
+   插件只负责窗口检查与失败入队，不实现 cron。
 3. **事件推送**（默认关）：`notifyOnTurnEnd`（回合完成摘要）、`notifyOnError`（回合失败）由插件订阅 agent 事件后主动发。
 
 **24h 窗口**：iLink 允许在用户最后发言后一定时间内主动发（社区口径 24h，需实测）。发送前检查 `lastInboundAt`：
