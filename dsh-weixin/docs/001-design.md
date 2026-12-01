@@ -240,6 +240,9 @@ Settings 新增 section `weixin`，六个分组：
 | `log.level` | string | `info` | 日志级别（始终脱敏） |
 
 设置页只编辑这些字段；账号/二维码/解绑走 Remote 操作。
+
+**Seam（#75 实测）**：dsh 的 `settings` 命名空间只投影 `Config` 中标记 `.volatile()` 的字段；未标记的字段不会出现在 `settings.describe`，设置页也无法写入。因此 #68 声明 `Config` 时，上表字段（含嵌套分组内的字段）必须逐个 `.volatile()`；不要把分组对象和它的子字段同时标记 volatile（Cordis 会以「volatile fields require a fixed object path」拒绝启动）。
+
 ## 11. 与发布/安装的关系
 
 - 包：单包 `packages/dsh-weixin`（npm `@kuaizhongqiang/dsh-weixin`，host + client 双入口），`engines.dsh` 对齐当前 0.2.x。
