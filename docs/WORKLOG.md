@@ -1,5 +1,17 @@
 # dsh-launcher 生态计划 —— 工作日志
 
+## 2026-12-01 v0.12.0 发布（dsh-weixin 入清单；发布不再含 dsh 本体/桌面版）
+
+**发布**：tag `v0.12.0`（commit `97510ee`），CI 全绿。资产：`dsh-launcher(.exe/setup)`、`dshcli(.exe/linux)`、`dsh-vscode vsix`；**没有** dsh 本体/桌面版资产（按本次要求移除 `desktop-mirror` job 与镜像脚本）。
+
+**发布侧改动**
+1. launcher 接入：新增 `dsh-weixin/install.ps1`（薄包装调 `install/install.mjs`，安装器增加 pnpm→npm 回退）；`dsh-launcher/ecosystem.json` 增加 `dsh-weixin` 条目并重钉 sha256/commit（`pin-ecosystem.mjs`）。注意 `.gitattributes` 强制 `*.ps1` 为 CRLF，首次重钉必须基于 CRLF 工作树，否则 CI sha256 不一致（本次踩到并修复）。
+2. 发布流水线去掉 `desktop-mirror` job；`verify-release.mjs` 移除镜像 pin 校验；`scripts/mirror-desktop.mjs` 与 `desktop-mirror.json` 删除；RELEASING/.AGENT 改为「不发布 dsh 本体/桌面版」。
+3. 根 README：组件表新增 `dsh-weixin`（L3.5，0.1.0），三方版本更新为 0.11.8→0.12.0，desktop 行改为「不发布/不镜像」。
+4. 版本：launcher/vscode/dsh-cli 0.11.8 → **0.12.0**，`TAG=v0.12.0 node scripts/verify-release.mjs` 通过。
+
+**首次发布失败与修复**：plugins 校验 job 报 `dsh-weixin install.ps1 sha256 不匹配`——清单按 LF 计算，CI 检出按 CRLF。用 CRLF 工作树重钉后重发 v0.12.0（删 release/tag 重打），CI 全绿。
+
 ## 2026-12-01 dsh-weixin 发布级验收完成（真机扫码通过，EPIC 收口）
 
 **结果**：插件以 bundle 安装进 web profile（`dsh-weixin/install/install.mjs`），重启后加载正常，owner 微信扫码连接成功。
