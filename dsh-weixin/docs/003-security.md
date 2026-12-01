@@ -41,6 +41,26 @@
 - 审批消息不展示完整敏感参数（路径/命令截断到 200 字，脱敏 token）。
 - 审批记录写 `audit.jsonl`。
 
+### 3.1 实现契约（已核实 `packages/interaction/user-approval`）
+
+- 事件是 **agent 作用域** waterfall：`scopeTarget(req.agent, req.agent)`。因此在桥的 `setup(agentCtx, agent)` 里注册，
+  **只对微信来源的 agent 生效**，不会劫持 web 会话的审批：
+
+  ```js
+  agentCtx.on('approval/request', async (req, next) => {
+    if (req.signal?.aborted) return 'cancelled'          // 尊重取消
+    const outcome = await askOwnerViaWeChat({            // 60s 超时
+      tool: req.toolName, callId: req.callId,
+      reason: req.reason ?? req.displayReason?.zh, signal: req.signal,
+    })
+    return outcome                                       // 'allowed-once' | 'rejected' | 'cancelled' | 'unavailable'
+  })
+  ```
+
+- 返回值词表固定：`allowed-once` / `rejected` / `cancelled` / `unavailable`；**超时或无法询问一律返回
+  `rejected`（fail closed）**，不要返回 `allowed-once`，也不要把异常抛出（抛错会被归一成 `unavailable`，效果相同但丢语义）。
+- 审批消息只带 `toolName` + 截断/脱敏后的 `reason`，绝不含完整命令/路径；默认 60s 超时、每回合最多 3 次询问。
+
 ## 4. 能力与预算限制（默认值）
 
 | 项 | 默认 | 说明 |
