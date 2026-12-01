@@ -17,10 +17,32 @@
 ## 2. 鉴权与登录
 
 ```
-GET  /ilink/bot/get_bot_qrcode?bot_type=3          → { qrcode, qrcode_img_content }
-GET  /ilink/bot/get_qrcode_status?qrcode=<qrcode>  （长轮询 ~35s，可重复）
-     → { status: "wait"|"confirmed"|"binded_redirect", bot_token, ilink_bot_id, baseurl, ilink_user_id }
+POST /ilink/bot/get_bot_qrcode?bot_type=3
+     body: { local_token_list: [<本机已登录 bot token…，最多 10 个，可空>] }
+     → { qrcode, qrcode_img_content }            // qrcode_img_content 是二维码内容/链接
+
+GET  /ilink/bot/get_qrcode_status?qrcode=<qrcode>[&verify_code=<数字>]
+     （长轮询 ~35s，可重复；网络错误/超时按 wait 继续）
+     → { status, bot_token?, ilink_bot_id?, baseurl?, ilink_user_id?, redirect_host? }
 ```
+
+`status` 全集与处理：
+
+| status | 含义 | 处理 |
+|---|---|---|
+| `wait` | 未扫码 | 继续轮询（1s 间隔） |
+| `scaned` | 已扫码待确认 | 提示「正在验证」；若带过 verify_code 则清掉暂存 |
+| `need_verifycode` | 需要手机上的数字 PIN | 询问用户输入 → 带 `verify_code` 再轮询 |
+| `verify_code_blocked` | PIN 多次错误 | 提示稍后再试，刷新二维码（计入刷新次数） |
+| `scaned_but_redirect` | IDC 重定向 | 用 `redirect_host` 切换轮询 baseUrl 后继续 |
+| `expired` | 二维码过期 | 自动刷新（最多 3 次），超过即失败 |
+| `binded_redirect` | 该微信已绑定过本 bot | 视为「已连接」，token 仍可用（不要报错） |
+| `confirmed` | 确认成功 | 保存 `bot_token`/`ilink_bot_id`/`baseurl`/`ilink_user_id`（owner） |
+
+其它约束：
+- 本地二维码有效期 **5 分钟**，过期自动刷新，最多 **3 次**；设置页「刷新二维码」= 重新 `get_bot_qrcode`。
+- `qrcode_img_content` 才用于展示（不是 `qrcode`，后者是不透明轮询 token）。
+- 首次绑定会产生独立 bot 身份（`xxx@im.bot`），扫码的微信用户即 owner。
 
 - 扫码确认后持久化 `bot_token` + `ilink_bot_id` + `baseurl`；`binded_redirect` 表示该微信已绑定过此 bot，token 仍可用（不算失败）。
 - 二维码有效期有限，过期需重新获取；设置页「刷新二维码」即重新走一次。
