@@ -1,0 +1,7 @@
+# dsh-weixin bundle layer: insert the Host row. Configuration comes from the
+# Config schema (src/config.mjs); account/token state lives in
+# $DSH_HOME/weixin/accounts.json and is managed by the connector account
+# (Plugins → 微信) or bin/weixin-cli.mjs.
+- insert:
+    - id: weixin
+      name: '@kuaizhongqiang/dsh-weixin'
