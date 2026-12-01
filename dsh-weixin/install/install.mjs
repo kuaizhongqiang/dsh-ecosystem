@@ -87,12 +87,34 @@ next.dsh.profile.bundles = [...nextBundles]
 writeFileSync(pkgPath, `${JSON.stringify(next, null, 2)}\n`)
 console.log(`${uninstall ? '移除' : '写入'} package.json 完成`)
 
+function installDependencies() {
+  const attempts = [
+    ['pnpm', ['install', '--reporter=silent']],
+    ['npm', ['install', '--no-audit', '--no-fund']],
+  ]
+  let lastError
+  for (const [bin, args] of attempts) {
+    try {
+      execFileSync(bin, args, { cwd: profileDir, stdio: 'inherit', timeout: 600_000 })
+      console.log(`${bin} install 完成`)
+      return
+    } catch (error) {
+      lastError = error
+      if (error?.code === 'ENOENT') {
+        console.log(`${bin} 不在 PATH，尝试下一个包管理器`)
+        continue
+      }
+      break
+    }
+  }
+  throw lastError ?? new Error('依赖安装失败')
+}
+
 try {
-  execFileSync('pnpm', ['install', '--reporter=silent'], { cwd: profileDir, stdio: 'inherit', timeout: 300_000 })
-  console.log('pnpm install 完成')
+  installDependencies()
 } catch (error) {
-  console.error(`pnpm install 失败：${error?.message ?? error}`)
-  console.error(`可手动在 ${profileDir} 运行 pnpm install；回滚用 ${backup}`)
+  console.error(`依赖安装失败：${error?.message ?? error}`)
+  console.error(`可手动在 ${profileDir} 运行 pnpm install（或 npm install）；回滚用 ${backup}`)
   process.exit(1)
 }
 

@@ -60,6 +60,11 @@ dsh-weixin/
 | 安全 | 公开产品级：默认仅绑定者本人、白名单、危险操作微信二次确认、限流、脱敏 |
 | 交付 | 根目录专属文件夹（本目录）；DSH 原生插件，非 MCP 主形态 |
 
+## 安装
+
+- 手动：`node dsh-weixin/install/install.mjs`（bundle 写入 profile + `pnpm`/`npm` install，幂等，可 `--uninstall`）。
+- launcher：`dsh-weixin/install.ps1` 是 `dsh-launcher` 的包入口（薄包装调上面的 install.mjs），清单见 `dsh-launcher/ecosystem.json` 的 `dsh-weixin` 条目；`launcher pull` 会按 sha256 校验后执行它。
+
 ## 进度
 
 - [x] 调研：iLink 协议、Octop 微信端、dsh 侧 MCP/会话/审批/设置页 seam
