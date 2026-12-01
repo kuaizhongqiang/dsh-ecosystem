@@ -30,12 +30,14 @@ GET  /ilink/bot/get_qrcode_status?qrcode=<qrcode>  （长轮询 ~35s，可重复
 Content-Type: application/json
 AuthorizationType: ilink_bot_token
 Authorization: Bearer <bot_token>
-X-WECHAT-UIN: base64(big-endian uint32 随机)
+X-WECHAT-UIN: base64("<随机 uint32 的十进制字符串>")   # 官方实现；Octop 用 4 字节大端，两者实测均可用
 iLink-App-Id: bot
-iLink-App-ClientVersion: <整数>
+iLink-App-ClientVersion: <自身版本号编码成的整数>
 ```
 
 - `X-WECHAT-UIN` 每次请求都要重算；不要设 `Content-Length`（Node 24/undici 会拒绝，官方插件 2.4.2 的修复）。
+- 每个请求都带 `base_info: { channel_version: <自身版本，如 "2.4.10">, bot_agent?: "<UA 风格标识，≤256B>" }`；
+  `channel_version` 是客户端版本号，不是协议版本，填自身版本即可。
 
 ## 3. 收发
 
@@ -59,6 +61,7 @@ POST /ilink/bot/sendmessage
     "from_user_id": "", "to_user_id": "<peer>", "client_id": "<uuid>",
     "message_type": 2, "message_state": 2,
     "context_token": "<入站消息带来的 token>",     // 关键
+    "run_id": "<可选：一次回合的 id，用于把进度消息关联到同一回合>",
     "item_list": [ { "type": 1, "text_item": { "text": "..." } } ]
   },
   "base_info": { "channel_version": "2.2.0" } }
@@ -80,6 +83,23 @@ POST /ilink/bot/sendmessage
 | 3 | 语音 | `voice_item.media…` + `voice_item.text`（服务端转写，silk） |
 | 4 | 文件 | `file_item.media…` + `fileName` |
 | 5 | 视频 | `video_item.media…` |
+| 11 | 工具开始（进度） | `tool_call_start_item: { tool_name, tool_call_id }` + `is_completed: false` |
+| 12 | 工具结束（进度） | `tool_call_result_item: { tool_name, tool_call_id, status }` + `is_completed: true` |
+
+### 4.1 工具进度气泡（type 11/12，产品级体验的关键）
+
+官方插件在模型调用工具时会给用户发「正在执行 <工具>」的气泡，而不是干等 typing：
+
+```
+{ "type": 11, "create_time_ms": <now>, "is_completed": false,
+  "tool_call_start_item": { "tool_name": "bash", "tool_call_id": "call_00_xxx" } }
+{ "type": 12, "create_time_ms": <now>, "is_completed": true,
+  "tool_call_result_item": { "tool_name": "bash", "tool_call_id": "call_00_xxx", "status": "completed|failed|blocked|unknown" } }
+```
+
+- 与 `run_id` 配合，客户端可把同一回合的进度折叠；发送时同样要带 `context_token`。
+- 我们的产品默认开启（每回合最多显示前 3 个工具，之后合并成一条「仍在执行…」，避免刷屏/限流）。
+- 注意：这属于「进度气泡」，不是流式正文；正文仍用 type 1 文本分段。
 
 - 媒体加密：**AES-128-ECB**，`aesKey` 在 item 里（base64）；CDN 下载后解密；上传前加密，长度按 16 字节补齐。
 - 出站媒体：`POST /ilink/bot/getuploadurl`（`media_type`：1 图片 / 2 视频 / 3 文件）→ 预签名 URL → PUT 加密内容 → `sendmessage` 带 `aes_key` + CDN 引用。
@@ -89,9 +109,13 @@ POST /ilink/bot/sendmessage
 ## 5. 状态与辅助
 
 ```
-POST /ilink/bot/getconfig  { ilink_user_id, context_token }        → typing_ticket
-POST /ilink/bot/sendtyping { ilink_user_id, typing_ticket, status } // 1 开始，2 结束
-POST /ilink/bot/notifystart / notifystop                             // 官方插件的上下线通知（可选）
+POST /ilink/bot/getconfig   { ilink_user_id, context_token }        → typing_ticket
+POST /ilink/bot/sendtyping  { ilink_user_id, typing_ticket, status } // 1 开始，2 取消
+POST /ilink/bot/msg/notifystart                                     // 客户端上线（可选）
+POST /ilink/bot/msg/notifystop                                      // 客户端下线（可选）
+POST /ilink/bot/getuploadurl { filekey, media_type, to_user_id,
+      rawsize, rawfilemd5, filesize, thumb_rawsize, thumb_rawfilemd5,
+      thumb_filesize, no_need_thumb, aeskey }                        // media_type: 1 图片/2 视频/3 文件/4 语音
 ```
 
 - typing 需要先 `getconfig` 拿 ticket，且 ticket 与用户绑定；建议 4s 内没出字先发占位气泡，比 typing 更可靠。
@@ -112,6 +136,7 @@ POST /ilink/bot/notifystart / notifystop                             // 官方�
 |---|---|---|---|
 | T1 | 扫码登录与二维码刷新 | 设置页刷新 3 次 | 每次都能出码并成功绑定 |
 | T2 | 长轮询稳定性 | 连续 30 分钟空闲 | 无断连、无重复消息 |
+| T2b | 工具进度气泡 | 让 agent 跑 3 个工具 | 气泡按序出现、不刷屏、可折叠 |
 | T3 | 流式多消息 | 一条长回答分 4 段 | 顺序正确、不丢、不被合并/限流 |
 | T4 | 限流阈值 | 1 分钟内发 6/10/15 条 | 找出首次失败的条数，回写本表 |
 | T5 | 主动推送窗口 | 用户发言 1h/6h/12h/24h 后各推 1 条 | 找出首次失败的时间点 |
