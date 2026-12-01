@@ -90,6 +90,15 @@ state = { sessionId, presetId, model?, createdAt, lastActiveAt, turns, title }
   它决定 fs 工具的相对路径与 agent-memory 的 cwd 派生桶名。想用某个项目的记忆桶，就把 `cwd` 指到那个项目目录（或后续用 `/bind`）。
 - 记忆：会话 `cwd` 决定 task 桶（绑定 > TASK_ID > cwd 目录名）；`/bind <task_id>` 列为 v1.1。
 
+### 4.2.1 入站图片怎么给模型看（已核实两条路）
+
+- **v1（默认）**：图片/文件落 `$DSH_HOME/weixin/media/...` 后，桥注入一条文本：`[图片] 已保存：<只读路径>`，
+  并提示模型可用 `describe_image`（本机已装）或自身视觉工具查看；文件同理（fs 工具读）。
+- **v1.1（可选增强）**：走附件服务原生附图——
+  `ctx.get('attachments')` + `admitEncodedImages(store, [{data, mediaType, name}])`（`@deepseek-ai/dsh-attachment`），
+  得到 `ImageAttachmentRef` 后以 `{ type: 'image', attachment: ref }` 放进 `followup` 内容；需要给包加
+  peerDependency，且 store 不可用时回退 v1。
+
 ### 4.3 截断与生命周期（对应「截断和 new」）
 
 | 场景 | 机制 |
