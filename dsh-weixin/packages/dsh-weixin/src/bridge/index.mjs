@@ -94,6 +94,8 @@ export class SessionBridge {
   #bySession = new Map()
   #turns = new Map()
   #attempts = new Map()
+  /** Agents detached by /new or auto-new; idle-reaped, never disposed inline. */
+  #retired = new Map()
   #chains = new Map()
   #writes = new Set()
   #disposers = []
@@ -299,6 +301,119 @@ export class SessionBridge {
   }
 
   /**
+   * Move one peer's mapping to the next session generation (`/new`, auto-new).
+   *
+   * The old Session log stays in the dsh session store; the old live agent is
+   * detached into the retired set and reaped by `sweepIdle()` once idle — this
+   * method never disposes an agent (issue #73 boundary). The next `deliver()`
+   * creates/resumes the new generation.
+   *
+   * @param {string | { accountId: string, peerUserId: string }} peer
+   * @param {{ reason?: string }} [options]
+   * @returns {Promise<{ peer: string, oldSessionId: string, newSessionId: string,
+   *   generation: number, reason: string } | null>} null when no mapping exists.
+   */
+  async rotate(peer, options = {}) {
+    this.start()
+    const key = normalizePeer(peer)
+    const reason =
+      typeof options.reason === 'string' && options.reason !== '' ? options.reason : 'manual'
+    return this.#serial(key, async () => {
+      const state = await this.#store.get(key)
+      if (!state) return null
+      const generation = (state.generation ?? 0) + 1
+      const oldSessionId = state.sessionId
+      const sessionId = this.#sessionIdFactory(key, generation)
+      if (sessionId === oldSessionId) {
+        throw new Error('session id factory did not advance the generation')
+      }
+      const now = this.#now()
+      const next = {
+        ...state,
+        sessionId,
+        generation,
+        turns: 0,
+        createdAt: now,
+        lastActiveAt: now,
+        title: null,
+        pending: true,
+      }
+      await this.#store.set(key, next)
+      const live = this.#live.get(key)
+      if (live) this.#retire(key, live)
+      this.#emit('session-rotated', {
+        peer: key,
+        oldSessionId,
+        newSessionId: sessionId,
+        reason,
+      })
+      return { peer: key, oldSessionId, newSessionId: sessionId, generation, reason }
+    })
+  }
+
+  /**
+   * Persist a model choice for the peer and apply it to the next step of a live
+   * agent through `agent.model.select()` (dsh 0.2.x session model selection).
+   *
+   * @param {string | { accountId: string, peerUserId: string }} peer
+   * @param {string} model
+   * @returns {Promise<object>} the updated mapping plus `applied`.
+   */
+  async setModel(peer, model) {
+    this.start()
+    const key = normalizePeer(peer)
+    const value = typeof model === 'string' ? model.trim() : ''
+    if (value === '') throw new TypeError('setModel() requires a non-empty model id')
+    return this.#serial(key, async () => {
+      const state = await this.#store.get(key)
+      if (!state) throw new Error('cannot switch model before the peer has a session')
+      const next = { ...state, model: value, lastActiveAt: this.#now() }
+      await this.#store.set(key, next)
+      const live = this.#live.get(key)
+      let applied = false
+      if (live && this.#agentAlive(live)) {
+        applied = await this.#selectModel(live.agent, value)
+        live.state.model = value
+        live.state.lastActiveAt = next.lastActiveAt
+      }
+      this.#emit('session-model-changed', {
+        peer: key,
+        sessionId: next.sessionId,
+        model: value,
+        applied,
+      })
+      return { ...next, applied }
+    })
+  }
+
+  /**
+   * Record the preset for the next fresh session. The current session keeps the
+   * preset recorded in its own log (001 §4.2); `/new` is how it takes effect.
+   *
+   * @param {string | { accountId: string, peerUserId: string }} peer
+   * @param {string} presetId
+   * @returns {Promise<object>} the updated mapping.
+   */
+  async setPreset(peer, presetId) {
+    this.start()
+    const key = normalizePeer(peer)
+    const value = typeof presetId === 'string' ? presetId.trim() : ''
+    if (value === '') throw new TypeError('setPreset() requires a non-empty preset id')
+    return this.#serial(key, async () => {
+      const state = await this.#store.get(key)
+      if (!state) throw new Error('cannot switch preset before the peer has a session')
+      const next = { ...state, presetId: value }
+      await this.#store.set(key, next)
+      this.#emit('session-preset-changed', {
+        peer: key,
+        sessionId: next.sessionId,
+        presetId: value,
+      })
+      return { ...next }
+    })
+  }
+
+  /**
    * Dispose agents idle for longer than `idleTimeoutMs`. Sessions stay stored.
    * @param {number} [now]
    * @returns {Promise<string[]>} reaped peer keys.
@@ -333,6 +448,23 @@ export class SessionBridge {
         }),
       ),
     )
+    // Agents detached by /new or auto-new: no longer route messages, but the
+    // bridge still owns their handle and reaps them once they are idle.
+    for (const [sessionId, entry] of [...this.#retired]) {
+      if (entry.agent?.status === 'running') {
+        entry.lastActiveAt = at
+        continue
+      }
+      if (at - entry.lastActiveAt < this.#idleTimeoutMs) continue
+      this.#retired.delete(sessionId)
+      try {
+        await entry.handle.dispose()
+      } catch (err) {
+        this.#log('warn', `weixin retired dispose failed: ${err?.name ?? 'error'}`)
+      }
+      reaped.push(entry.key)
+      this.#emit('agent-reaped', { peer: entry.key, sessionId })
+    }
     return reaped
   }
 
@@ -355,12 +487,17 @@ export class SessionBridge {
       }
     }
     const lives = [...this.#live.values()]
+    const retired = [...this.#retired.values()]
     this.#live.clear()
+    this.#retired.clear()
     this.#bySession.clear()
     this.#turns.clear()
     this.#attempts.clear()
     if (options.disposeAgents !== false) {
-      await Promise.allSettled(lives.filter((live) => live.handle).map((live) => live.handle.dispose()))
+      await Promise.allSettled([
+        ...lives.filter((live) => live.handle).map((live) => live.handle.dispose()),
+        ...retired.map((entry) => entry.handle.dispose()),
+      ])
     }
     await Promise.allSettled([...this.#writes])
     await this.#store.flush()
@@ -369,11 +506,45 @@ export class SessionBridge {
 
   // ---- agent lifecycle -------------------------------------------------
 
-  #setup(fallbackPresetId) {
-    return createPresetSetup(this.#ctx, {
+  #setup(fallbackPresetId, model) {
+    const mount = createPresetSetup(this.#ctx, {
       configuredPresetId: this.#configuredPresetId,
       fallbackPresetId,
     })
+    return async (agentCtx, agent) => {
+      await mount(agentCtx, agent)
+      await this.#selectModel(agent, model)
+    }
+  }
+
+  /** Apply the peer's model override to the next step (dsh session model selection). */
+  async #selectModel(agent, model) {
+    if (typeof model !== 'string' || model === '') return false
+    const select = agent?.model?.select
+    if (typeof select !== 'function') return false
+    let current
+    try {
+      current = agent.model.current?.()
+    } catch {
+      current = undefined
+    }
+    const provider = current?.provider ?? this.#agentOptions?.provider
+    if (typeof provider !== 'string' || provider === '') return false
+    try {
+      await select.call(agent.model, { provider, model })
+      return true
+    } catch (err) {
+      this.#log('warn', `weixin model selection failed: ${err?.message ?? 'error'}`)
+      return false
+    }
+  }
+
+  #agentOptionsFor(state) {
+    const base = this.#agentOptions
+    if (!base) return undefined
+    const model =
+      typeof state?.model === 'string' && state.model !== '' ? state.model : base.model
+    return model === base.model ? base : { ...base, model }
   }
 
   #withoutInitiator(operation) {
@@ -400,6 +571,14 @@ export class SessionBridge {
 
     const state = await this.#store.get(key)
     if (state?.sessionId) {
+      if (state.pending === true) {
+        // /new or auto-new moved the mapping; nothing exists for it yet.
+        return this.#createAgent(key, {
+          base: state,
+          generation: state.generation ?? 0,
+          sessionId: state.sessionId,
+        })
+      }
       const existing = this.#ctx.agents?.get?.(state.sessionId)
       if (existing) {
         const recorded = recordedPreset(this.#ctx, existing.session) ?? state.presetId
@@ -417,8 +596,8 @@ export class SessionBridge {
         const handle = await this.#withoutInitiator(() =>
           this.#ctx.agents.resume({
             resumeSessionId: state.sessionId,
-            ...(this.#agentOptions ? { agentOptions: this.#agentOptions } : {}),
-            setup: this.#setup(state.presetId),
+            ...(this.#agentOptionsFor(state) ? { agentOptions: this.#agentOptionsFor(state) } : {}),
+            setup: this.#setup(state.presetId, state.model),
           }),
         )
         const presetId = recordedPreset(this.#ctx, handle.agent.session) ?? state.presetId
@@ -465,9 +644,9 @@ export class SessionBridge {
     const handle = await this.#withoutInitiator(() =>
       this.#ctx.agents.create({
         sessionId,
-        ...(this.#agentOptions ? { agentOptions: this.#agentOptions } : {}),
+        ...(this.#agentOptionsFor(base) ? { agentOptions: this.#agentOptionsFor(base) } : {}),
         meta: { cwd: this.#cwd, agentPreset: presetId },
-        setup: this.#setup(presetId),
+        setup: this.#setup(presetId, base?.model ?? this.#agentOptions?.model),
       }),
     )
     const now = this.#now()
@@ -476,7 +655,7 @@ export class SessionBridge {
       generation,
       presetId,
       cwd: sessionCwd(handle.agent) ?? this.#cwd,
-      model: this.#agentOptions?.model ?? null,
+      model: base?.model ?? this.#agentOptions?.model ?? null,
       createdAt: base?.createdAt || now,
       lastActiveAt: now,
       turns: base?.turns ?? 0,
@@ -534,6 +713,23 @@ export class SessionBridge {
     }
   }
 
+  /**
+   * Detach a live agent without disposing it. It stops receiving deliveries but
+   * stays owned by the bridge so `sweepIdle()` can reap it once idle.
+   */
+  #retire(key, live) {
+    const sessionId = live.agent?.session?.id
+    const owned = Boolean(live.handle) && typeof sessionId === 'string' && sessionId !== ''
+    this.#untrack(key)
+    if (!owned || !this.#agentAlive(live)) return
+    this.#retired.set(sessionId, {
+      key,
+      agent: live.agent,
+      handle: live.handle,
+      lastActiveAt: this.#now(),
+    })
+  }
+
   #persist(live) {
     const write = this.#store.set(live.key, live.state).catch((err) => {
       this.#log('warn', `weixin state update failed: ${err?.message ?? 'error'}`)
@@ -574,6 +770,8 @@ export class SessionBridge {
   #onAgentDisposed(payload) {
     const agent = payload?.agent
     const sessionId = agent?.session?.id
+    const retired = sessionId ? this.#retired.get(sessionId) : undefined
+    if (retired && retired.agent === agent) this.#retired.delete(sessionId)
     const key = sessionId ? this.#bySession.get(sessionId) : undefined
     const live = key ? this.#live.get(key) : undefined
     if (live && live.agent === agent) this.#untrack(key)

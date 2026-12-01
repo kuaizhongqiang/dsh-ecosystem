@@ -33,7 +33,7 @@ export function defaultStateFile(dshHome) {
 function sanitizeEntry(entry) {
   if (!entry || typeof entry !== 'object') return null
   if (typeof entry.sessionId !== 'string' || entry.sessionId === '') return null
-  return {
+  const sanitized = {
     sessionId: entry.sessionId,
     generation:
       Number.isSafeInteger(entry.generation) && entry.generation >= 0 ? entry.generation : 0,
@@ -45,6 +45,10 @@ function sanitizeEntry(entry) {
     turns: Number.isSafeInteger(entry.turns) && entry.turns >= 0 ? entry.turns : 0,
     title: typeof entry.title === 'string' ? entry.title.slice(0, 200) : null,
   }
+  // Reserved by /new or auto-new: the session id exists but no Agent has been
+  // created for it yet, so the next deliver must create instead of resume.
+  if (entry.pending === true) sanitized.pending = true
+  return sanitized
 }
 
 export class PeerStateStore {
