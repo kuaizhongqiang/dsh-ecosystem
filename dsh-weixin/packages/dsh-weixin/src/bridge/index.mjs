@@ -11,7 +11,9 @@
  * - `/stop` through `handle.agent.cancel({ kind: 'user' })`.
  *
  * The bridge does not send Weixin messages, split text, or parse slash
- * commands; those layers subscribe to its events or call its methods.
+ * commands; those layers subscribe to its events or call its methods. An
+ * optional approval answerer is attached inside `setup`, so its answerer is
+ * agent-scoped to the Weixin-origin agent (issue #76, docs/003-security §3.1).
  */
 
 import { EventEmitter } from 'node:events'
@@ -78,6 +80,7 @@ function positiveInteger(value, fallback) {
 export class SessionBridge {
   #ctx
   #store
+  #approval
   #configuredPresetId
   #cwd
   #agentOptions
@@ -119,12 +122,23 @@ export class SessionBridge {
    * @param {(level: string, message: string) => void} [options.log]
    * @param {(key: string, generation: number) => string} [options.sessionIdFactory]
    * @param {() => string} [options.runIdFactory]
+   * @param {{ attach: Function }} [options.approval] - owner approval answerer;
+   *   attached inside `setup` so its `approval/request` listener stays
+   *   agent-scoped and never answers web-session approvals.
    */
   constructor(options = {}) {
     if (!options.ctx || typeof options.ctx !== 'object') {
       throw new TypeError('SessionBridge requires options.ctx')
     }
     this.#ctx = options.ctx
+    if (
+      options.approval !== undefined &&
+      options.approval !== null &&
+      (typeof options.approval !== 'object' || typeof options.approval.attach !== 'function')
+    ) {
+      throw new TypeError('options.approval requires attach(agentCtx, agent, info)')
+    }
+    this.#approval = options.approval ?? null
     this.#configuredPresetId =
       typeof options.presetId === 'string' && options.presetId !== ''
         ? options.presetId
@@ -506,7 +520,7 @@ export class SessionBridge {
 
   // ---- agent lifecycle -------------------------------------------------
 
-  #setup(fallbackPresetId, model) {
+  #setup(key, fallbackPresetId, model) {
     const mount = createPresetSetup(this.#ctx, {
       configuredPresetId: this.#configuredPresetId,
       fallbackPresetId,
@@ -514,6 +528,12 @@ export class SessionBridge {
     return async (agentCtx, agent) => {
       await mount(agentCtx, agent)
       await this.#selectModel(agent, model)
+      if (this.#approval) {
+        this.#approval.attach(agentCtx, agent, {
+          peer: key,
+          turnOf: () => this.#activeTurn(agent.session?.id),
+        })
+      }
     }
   }
 
@@ -552,6 +572,17 @@ export class SessionBridge {
     return typeof agents.withoutInitiator === 'function'
       ? agents.withoutInitiator(operation)
       : operation()
+  }
+
+  /** Newest turn currently open for one session, used by the approval answerer. */
+  #activeTurn(sessionId) {
+    const turns = sessionId ? this.#turns.get(sessionId) : undefined
+    if (!turns || turns.size === 0) return undefined
+    let latest
+    for (const turn of turns.keys()) {
+      if (latest === undefined || turn > latest) latest = turn
+    }
+    return latest
   }
 
   #agentAlive(live) {
@@ -597,7 +628,7 @@ export class SessionBridge {
           this.#ctx.agents.resume({
             resumeSessionId: state.sessionId,
             ...(this.#agentOptionsFor(state) ? { agentOptions: this.#agentOptionsFor(state) } : {}),
-            setup: this.#setup(state.presetId, state.model),
+            setup: this.#setup(key, state.presetId, state.model),
           }),
         )
         const presetId = recordedPreset(this.#ctx, handle.agent.session) ?? state.presetId
@@ -646,7 +677,7 @@ export class SessionBridge {
         sessionId,
         ...(this.#agentOptionsFor(base) ? { agentOptions: this.#agentOptionsFor(base) } : {}),
         meta: { cwd: this.#cwd, agentPreset: presetId },
-        setup: this.#setup(presetId, base?.model ?? this.#agentOptions?.model),
+        setup: this.#setup(key, presetId, base?.model ?? this.#agentOptions?.model),
       }),
     )
     const now = this.#now()
