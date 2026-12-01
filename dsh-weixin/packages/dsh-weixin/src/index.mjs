@@ -742,6 +742,10 @@ export class WeixinHost {
         mediaMaxBytes: cfg.security.mediaMaxBytes,
         enabled: cfg.enabled,
       }),
+      // The protocol layer loads asynchronously after construction; a runtime
+      // built before it is ready holds the unavailable API. Including readiness
+      // in the fingerprint rebuilds that runtime once the layer is available.
+      this.protocolReady ? 'protocol' : 'protocol-pending',
     ].join('\u0000')
     if (existing?.fingerprint === fingerprint) {
       if (account.status === ACCOUNT_STATUS.CONNECTED) existing.sender.clearStaleToken()
