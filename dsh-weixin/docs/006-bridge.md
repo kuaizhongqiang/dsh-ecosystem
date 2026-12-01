@@ -25,7 +25,7 @@ InboundParser ──► ConversationRouter ──► SessionBridge ──► eve
 
 ```
 peer  key = `${accountId}:${peerUserId}`
-state     = { sessionId, generation, presetId, cwd, model?, createdAt, lastActiveAt, turns, title }
+state     = { sessionId, generation, presetId, cwd, model?, createdAt, lastActiveAt, turns, title, pending? }
 file      = `$DSH_HOME/weixin/state.json`（0600；目录 0700；原子写 tmp+rename）
 ```
 
@@ -34,7 +34,8 @@ file      = `$DSH_HOME/weixin/state.json`（0600；目录 0700；原子写 tmp+r
   session header 为准（配置变更只影响新建会话），桥在打开后把 header 的 cwd 回写映射。
 
 - `sessionId` 由桥生成：`wx-${sha256(`${key}#${generation}`).hex.slice(0, 32)}`；
-  `generation` 从 0 开始，恢复失败重建或后续 `/new` 时 +1（旧 session 保留）。
+  `generation` 从 0 开始，恢复失败重建、`/new` 或自动换新时 +1（旧 session 保留）。换新只把映射置
+  `pending:true`（sessionId 已预留、还没有 Agent），下一个 `deliver` 据此**新建**而不是 `resume`。
 - 文件只允许上述映射字段；**不写消息正文、附件路径、token**。写入前按白名单裁剪。
 - 文件损坏/不可读时告警并从空映射开始（宁可重建会话，不丢桥进程）。
 
@@ -45,6 +46,9 @@ file      = `$DSH_HOME/weixin/state.json`（0600；目录 0700；原子写 tmp+r
 | 首次消息 | `ctx.agents.create({ sessionId, meta:{ cwd, agentPreset }, setup })`；`setup` 内 `ctx.agentPresets.mount(agentCtx, presetId)` |
 | 插件重启后的消息 | 映射仍在：先 `ctx.agents.get(sessionId)`（别的客户端已打开则共享，不 dispose），否则 `ctx.agents.resume({ resumeSessionId, setup })` |
 | 恢复失败 | 发 `session-recreated` 事件，`generation+1` 新建 session 并更新映射；旧 session 文件保留 |
+| `/new` / 自动换新 | `rotate(peer,{reason})`：`generation+1`、`turns=0`、映射 `pending:true`；旧 session 日志保留，旧 live agent 移入 retired（**不** inline dispose），下一条消息新建 |
+| `/model <id>` | `setModel(peer,id)`：写映射 `model`，live agent 用 `agent.model.select({provider,model})` 于下一步生效；恢复时在 `setup` 里补同一选择 |
+| `/preset <id>` | `setPreset(peer,id)`：只写映射 `presetId`，下一次新建会话生效；当前会话保持自己记录的 preset |
 | 空闲 30 分钟 | 仅当 `agent.status === 'idle'` 时 `handle.dispose()`（session 持久化保留），映射保留；下一条消息懒恢复 |
 | 插件卸载 | 停监听/定时器，dispose 自己创建的 agent；共享来的 agent 不 dispose |
 
@@ -117,6 +121,11 @@ await ctx.agentPresets.mount(agentCtx, presetId)
 
 - 同一 `peer` 的 `deliver`/`stop`/回收串行（promise 链），不同 peer 并行。
 - `stop(peer)`：`handle.agent.cancel({ kind: 'user' })`，等待 `whenIdle()`，返回是否确有 live agent。
+- `rotate(peer,{reason})` 把旧 live agent 移入 retired 集；`sweepIdle()` 对 retired 与 live 用同一
+  idle 阈值，仅在 agent idle 后 dispose（旧 session 日志不动）。`close()` 一并 dispose retired。
+- `setModel` / `setPreset` / `rotate` 各发一个事件：`session-model-changed`
+  `{peer, sessionId, model, applied}`、`session-preset-changed` `{peer, sessionId, presetId}`、
+  `session-rotated` `{peer, oldSessionId, newSessionId, reason}`。
 - `close({ disposeAgents = true })`：清监听与定时器，await 所有自有 handle 的 dispose；
   共享 agent 只解除跟踪。
 
@@ -126,7 +135,8 @@ await ctx.agentPresets.mount(agentCtx, presetId)
 
 ```bash
 node --test dsh-weixin/packages/dsh-weixin/test/bridge.test.mjs \
-  dsh-weixin/packages/dsh-weixin/test/bridge-state.test.mjs
+  dsh-weixin/packages/dsh-weixin/test/bridge-state.test.mjs \
+  dsh-weixin/packages/dsh-weixin/test/bridge-rotation.test.mjs
 ```
 
 spike 在真实 harness 上跑「create → followup → stream → cancel → resume」：
