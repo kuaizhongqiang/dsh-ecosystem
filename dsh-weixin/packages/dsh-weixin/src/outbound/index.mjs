@@ -29,3 +29,15 @@ export {
 export { DEFAULT_TYPING_KEEPALIVE_MS, TypingController, createTypingController } from './typing.mjs'
 
 export { assertClock, createSystemClock } from './clock.mjs'
+
+export {
+  DEFAULT_CDN_BASE_URL,
+  DEFAULT_MAX_MEDIA_BYTES,
+  MediaError,
+  createOutboundMedia,
+  fileNameFromUrl,
+  parseMediaUrl,
+  uploadFile,
+  uploadImage,
+  uploadVideo,
+} from './media.mjs'
