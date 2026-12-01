@@ -93,7 +93,7 @@ const logSchema = z
 export const Config = z.object({
   enabled: z.boolean().default(true).volatile(),
   workspace: z.string().default('').volatile(),
-  defaultPreset: z.string().default('standard').volatile(),
+  defaultPreset: z.string().default('weixin').volatile(),
   model: z.string().default('').volatile(),
   streaming: streamingSchema,
   flow: flowSchema,
@@ -174,7 +174,7 @@ export function normalizeConfig(raw, options = {}) {
   return {
     enabled: bool(source.enabled, true),
     workspace: workspace === '' ? join(dshHome, 'weixin', 'workspace') : workspace,
-    defaultPreset: text(source.defaultPreset, 'standard').trim() || 'standard',
+    defaultPreset: text(source.defaultPreset, 'weixin').trim() || 'weixin',
     model: text(source.model, '').trim(),
     streaming: {
       enabled: bool(streaming.enabled, true),

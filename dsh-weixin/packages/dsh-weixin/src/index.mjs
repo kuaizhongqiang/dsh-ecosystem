@@ -45,7 +45,9 @@ import {
   formatModelReply,
   formatNewSessionNotice,
   formatNotifyReply,
+  formatPresetInfo,
   formatPresetReply,
+  formatPresetResetReply,
   formatStopReply,
 } from './commands.mjs'
 import { AutoNewManager } from './autonew.mjs'
@@ -1097,6 +1099,31 @@ export class WeixinHost {
       return
     }
     if (decision.action === 'session/preset') {
+      const cfg = this.#snapshot()
+      if (decision.mode === 'info') {
+        const mapping = await this.#bridge?.state(peer)
+        const registry = this.#service('agentPresets')
+        let presets = []
+        try {
+          presets = (await registry?.list?.()) ?? []
+        } catch {
+          presets = []
+        }
+        await this.#sendText(
+          peer,
+          formatPresetInfo({
+            current: mapping?.presetId ?? '',
+            configured: cfg.defaultPreset,
+            presets,
+          }),
+        )
+        return
+      }
+      if (decision.mode === 'reset') {
+        await this.#bridge?.setPreset(peer, '')
+        await this.#sendText(peer, formatPresetResetReply(cfg.defaultPreset))
+        return
+      }
       await this.#bridge?.setPreset(peer, decision.presetId)
       await this.#sendText(peer, formatPresetReply(decision.presetId))
       return

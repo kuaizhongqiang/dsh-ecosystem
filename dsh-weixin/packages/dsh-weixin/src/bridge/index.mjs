@@ -411,17 +411,20 @@ export class SessionBridge {
   async setPreset(peer, presetId) {
     this.start()
     const key = normalizePeer(peer)
+    // An empty value clears the peer override, so the next session falls back to
+    // the configured default (`/preset reset`).
     const value = typeof presetId === 'string' ? presetId.trim() : ''
-    if (value === '') throw new TypeError('setPreset() requires a non-empty preset id')
     return this.#serial(key, async () => {
       const state = await this.#store.get(key)
       if (!state) throw new Error('cannot switch preset before the peer has a session')
-      const next = { ...state, presetId: value }
+      const next = { ...state }
+      if (value === '') delete next.presetId
+      else next.presetId = value
       await this.#store.set(key, next)
       this.#emit('session-preset-changed', {
         peer: key,
         sessionId: next.sessionId,
-        presetId: value,
+        presetId: value === '' ? null : value,
       })
       return { ...next }
     })

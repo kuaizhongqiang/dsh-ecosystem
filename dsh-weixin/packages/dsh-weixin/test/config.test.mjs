@@ -8,7 +8,7 @@ test('Config declares the §12 defaults', () => {
   const cfg = normalizeConfig(parsed, { dshHome: '/tmp/home' })
   assert.equal(cfg.enabled, true)
   assert.equal(cfg.workspace, '/tmp/home/weixin/workspace')
-  assert.equal(cfg.defaultPreset, 'standard')
+  assert.equal(cfg.defaultPreset, 'weixin')
   assert.equal(cfg.model, '')
   assert.deepEqual(cfg.streaming, {
     enabled: true,

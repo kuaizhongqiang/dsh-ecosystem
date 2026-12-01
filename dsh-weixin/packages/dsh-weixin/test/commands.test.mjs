@@ -181,7 +181,22 @@ test('commands map to the effects the plugin index must apply', async () => {
     command: 'preset',
     action: 'session/preset',
     peer: PEER,
+    mode: 'set',
     presetId: 'minimal',
+  })
+  assert.deepEqual(await send('/preset'), {
+    kind: 'action',
+    command: 'preset',
+    action: 'session/preset',
+    peer: PEER,
+    mode: 'info',
+  })
+  assert.deepEqual(await send('/preset reset'), {
+    kind: 'action',
+    command: 'preset',
+    action: 'session/preset',
+    peer: PEER,
+    mode: 'reset',
   })
   assert.deepEqual(await send('/notify ON'), {
     kind: 'action',
@@ -212,7 +227,6 @@ test('missing or invalid arguments answer with the usage line', async () => {
   const { router } = ownerOnly()
   for (const [text, usage] of [
     ['/model', '/model <id>'],
-    ['/preset', '/preset <id>'],
     ['/notify maybe', '/notify on|off'],
     ['/approve', '/approve <code>'],
     ['/deny', '/deny <code>'],

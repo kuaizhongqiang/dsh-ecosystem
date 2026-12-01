@@ -162,7 +162,12 @@ test('setModel and setPreset require an existing session', async (t) => {
   await assert.rejects(() => bridge.setModel(PEER, 'x'), /before the peer has a session/)
   await assert.rejects(() => bridge.setPreset(PEER, 'x'), /before the peer has a session/)
   await assert.rejects(() => bridge.setModel(PEER, ''), /non-empty model id/)
-  await assert.rejects(() => bridge.setPreset(PEER, '  '), /non-empty preset id/)
+
+  // Clearing needs an existing mapping: `/preset reset` removes the override.
+  await bridge.deliver(PEER, { text: 'hello' })
+  await bridge.setPreset(PEER, 'minimal')
+  const cleared = await bridge.setPreset(PEER, '  ')
+  assert.equal(cleared.presetId, undefined)
 })
 
 test('/new and auto-new share the same mapping rotation seam', async (t) => {

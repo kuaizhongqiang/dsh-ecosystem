@@ -34,8 +34,8 @@ export const COMMANDS = Object.freeze([
   }),
   Object.freeze({
     name: 'preset',
-    usage: '/preset <id>',
-    summary: '切换预设（下一次新建会话生效）',
+    usage: '/preset [<id>|reset]',
+    summary: '切换本 peer 的预设（下一次新建会话生效；无参看当前与可选）',
     action: 'session/preset',
   }),
   Object.freeze({
@@ -136,7 +136,35 @@ export function formatModelReply(model) {
 }
 
 export function formatPresetReply(presetId) {
-  return `预设已设为 ${String(presetId)}：下一次新建会话生效；如需立即切换请发送 /new。`
+  return `预设已设为 ${String(presetId)}（只影响本微信会话）：下一次新建会话生效；如需立即切换请发送 /new。`
+}
+
+export function formatPresetResetReply(defaultPresetId) {
+  return `已恢复为全局默认预设 ${String(defaultPresetId)}：下一次新建会话生效。`
+}
+
+/**
+ * Render `/preset` without arguments: the peer's effective preset plus the roster.
+ * @param {{ current?: string, configured?: string, presets?: Array<{ id: string, name?: string, broken?: string }> }} facts
+ */
+export function formatPresetInfo(facts = {}) {
+  const current = typeof facts.current === 'string' && facts.current !== '' ? facts.current : null
+  const configured = typeof facts.configured === 'string' && facts.configured !== '' ? facts.configured : null
+  const lines = ['📱 预设']
+  lines.push(`本会话：${current ?? '未记录（下一条消息按默认创建）'}`)
+  lines.push(`本 peer 覆盖：${current && configured && current !== configured ? current : '未单独设置（跟随全局）'}`)
+  lines.push(`全局默认：${configured ?? '未知'}`)
+  const presets = Array.isArray(facts.presets) ? facts.presets : []
+  if (presets.length > 0) {
+    const items = presets.map((preset) => {
+      const name = typeof preset.name === 'string' && preset.name !== '' ? ` ${preset.name}` : ''
+      const broken = typeof preset.broken === 'string' ? '（当前不可用）' : ''
+      return `${preset.id}${name}${broken}`
+    })
+    lines.push(`可选：${items.join('、')}`)
+  }
+  lines.push('用法：/preset <id> 设置本 peer；/preset reset 恢复全局；/new 让设置生效')
+  return lines.join('\n')
 }
 
 export function formatNotifyReply(enabled) {
@@ -303,9 +331,12 @@ export class CommandRouter {
         return { kind: 'action', command: 'model', action: 'session/model', peer, model }
       }
       case 'preset': {
-        const presetId = parsed.argv[0]
-        if (!presetId) return { kind: 'reply', command: 'preset', text: usageReply(parsed.usage) }
-        return { kind: 'action', command: 'preset', action: 'session/preset', peer, presetId }
+        const arg = parsed.argv[0]
+        if (!arg) return { kind: 'action', command: 'preset', action: 'session/preset', peer, mode: 'info' }
+        if (arg.toLowerCase() === 'reset') {
+          return { kind: 'action', command: 'preset', action: 'session/preset', peer, mode: 'reset' }
+        }
+        return { kind: 'action', command: 'preset', action: 'session/preset', peer, mode: 'set', presetId: arg }
       }
       case 'notify': {
         const value = (parsed.argv[0] ?? '').toLowerCase()
