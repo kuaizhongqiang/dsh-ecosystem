@@ -1,5 +1,21 @@
 # dsh-launcher 生态计划 —— 工作日志
 
+## 2026-12-01 dsh-weixin 全部模块入 main（11 个 issue，293 测试全过）
+
+**已合并（main `ddd0d5b`）**：#67 协议层、#68 插件骨架/账号/轮询/CLI/connector account、#69 入站媒体、
+#70 会话桥、#71 出站发送器、#72 媒体出站加密上传、#73 命令与自动会话、#74 工具面、#75 设置页配置、
+#76 审批、#77 通知。包结构：`dsh-weixin/packages/dsh-weixin`（bundle：package.json + cordis.patch.yml +
+index.mjs + client/ + bin/weixin-cli.mjs），`npm install` 后 `node --test` 293 通过。
+
+**冒烟**：`import('./index.mjs')` 正常（导出 Config/apply/inject/WeixinHost），`bin/weixin-cli.mjs auth status --json`
+返回未授权态，无网络。
+
+**下一步（等 owner 就位）**
+1. 安装到 web profile（bundle：dependencies + `dsh.profile.bundles` + `pnpm install`），重启 dsh。
+2. 打开 **插件 → 微信 → 连接**，owner 手机扫码（见 `docs/acceptance/SCAN-HOWTO.md`）。
+3. 跑 T1–T12 真机验收（`docs/acceptance/RUNBOOK.md`），结论回写 002 实测表，产出 `docs/acceptance/<date>.md`。
+4. 验收后补 #78 的 install 脚本（把上面 1 固化）与 #79 报告，关闭 EPIC #66。
+
 ## 2026-12-01 dsh-weixin 实现推进（superagent 产出合并，7 个模块入 main）
 
 **已合并（每项均有离线单测，main 当前 175 测试全过）**
