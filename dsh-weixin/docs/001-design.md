@@ -196,7 +196,9 @@ Settings 新增 section `weixin`，六个分组：
 5. **诊断**：最近 50 条脱敏事件、发送队列、待送达、导出日志。
 6. **关于**：版本、协议版本、文档链接。
 
-设置读写走 dsh 设置服务（`settings` 命名空间），连接操作走 Client→Host Remote 调用（新增 `weixin` 命名空间，方法：`state` / `qr.refresh` / `account.remove` / `logs.tail`）。若 Remote 命名空间注册受版本限制，降级为 Host 工具 `wechat_qr`（返回二维码内容），设置页轮询显示。
+**限制（已核实）**：第三方插件不能新增 Remote 命名空间（`dsh-api-remotes/client` 的贡献是固定列表，由 Typert 代码生成）。
+所以设置页**只做配置**（走既有 `settings` 命名空间）；**连接与二维码走 Plugins 页的 connector account**（`ctx.cliAccounts.register` + 包内 `bin/weixin-cli`），
+与会话内兜底工具 `wechat_login`。详见 [008-connection-ux.md](008-connection-ux.md)。
 
 ## 10. 失败与恢复
 
