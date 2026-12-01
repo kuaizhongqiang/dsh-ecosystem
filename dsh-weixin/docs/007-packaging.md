@@ -103,6 +103,12 @@ window.__ModuleLoader__.load({
 - 二维码这类动态数据：Client 通过 Host Remote（或降级为轮询 Host 工具）获取，**二维码图片不落盘、不进日志**。
 - 所有可见文案走 locale（`locale/zh.json` / `en.json`）。
 
+## 4.1 仓库内跑测试
+
+包依赖 `@deepseek-ai/schemastery`（已发布 npm）。在 `dsh-weixin/packages/dsh-weixin` 下先 `npm install`，
+再 `node --test test/*.test.mjs client/test/*.test.mjs`；`node_modules/` 已在 `dsh-weixin/.gitignore` 忽略，
+`package-lock.json` 入库保证可复现。
+
 ## 5. 风险
 
 - 如果 bundle 的 host 入口 import 失败，整个 profile 可能起不来：Host 入口必须**自包含**，不依赖 profile node_modules 之外的包（只用 node 内置 + dsh 提供的 ctx 服务）。
