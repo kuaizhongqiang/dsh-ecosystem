@@ -194,6 +194,6 @@ Settings 新增 section `weixin`，六个分组：
 - 包：单包 `packages/dsh-weixin`（npm `@kuaizhongqiang/dsh-weixin`，host + client 双入口），`engines.dsh` 对齐当前 0.2.x。
 - 协议层：`packages/dsh-weixin/src/protocol/`（vendored 腾讯 MIT 协议层改写，保留 LICENSE/NOTICE 与来源说明）。
 - 运行时统纯 ESM `.mjs`，无构建步骤（与 `dsh-plugins/plugins/stock|github` 一致）。
-- 安装：**bundle 形态**（profile `dependencies` + `dsh.profile.bundles` + `pnpm install` + 重启），见 [006-packaging.md](006-packaging.md)；
+- 安装：**bundle 形态**（profile `dependencies` + `dsh.profile.bundles` + `pnpm install` + 重启），见 [007-packaging.md](007-packaging.md)；
   带设置页的插件不能只放 `plugins/` 目录（host-only）。安装脚本幂等、改 profile 前备份；`dsh-launcher/ecosystem.json` 增条目；技能 `install-weixin`。
 - 发布随伞仓 tag，遵守 `docs/RELEASING.md`。
