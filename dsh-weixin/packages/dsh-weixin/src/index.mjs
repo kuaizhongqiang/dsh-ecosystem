@@ -269,6 +269,15 @@ export class WeixinHost {
     }
     this.#bridge?.start()
     await this.#syncAccounts()
+    // The protocol layer is ready now: retry records that the first sender
+    // construction could not deliver (it ran before the layer was loaded).
+    for (const runtime of this.#runtimes.values()) {
+      void runtime.sender.retryUndelivered?.().catch((error) => {
+        this.#logger('warn', 'weixin undelivered retry failed', {
+          code: error?.code ?? 'ERROR',
+        })
+      })
+    }
     if (this.#reconcileMs > 0) {
       this.#reconcileTimer = this.#timers.setInterval(() => {
         void this.reconcile().catch((error) => {

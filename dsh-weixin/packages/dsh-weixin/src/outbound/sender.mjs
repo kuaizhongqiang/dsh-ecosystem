@@ -223,6 +223,16 @@ export class OutboundSender {
     return (await this.undelivered()).length
   }
 
+  /**
+   * Retry persisted undelivered records. The constructor starts one resume,
+   * but at host start the protocol layer may not be loaded yet; the host calls
+   * this again once the runtime has a usable API.
+   */
+  async retryUndelivered() {
+    if (this.#closed) return
+    await this.#resumeUndelivered()
+  }
+
   /** Start/stop typing outside a turn (e.g. slash commands). */
   startTyping(peer) {
     const target = this.#target(peer)
