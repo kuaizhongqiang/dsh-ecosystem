@@ -102,6 +102,27 @@ state = { sessionId, presetId, model?, createdAt, lastActiveAt, turns, title }
 - 失败：单条发送失败重试 2 次（指数退避，`-14` 不重试而是标记需重扫）；仍失败则写 `$DSH_HOME/weixin/logs/undelivered.jsonl`，并在设置页诊断区显示。
 - **必须实测**：流式多消息是否触发服务端限流/合并/顺序错乱；实测结论回写到 `docs/002-ilink-protocol.md` 的「实测」表。
 
+### 5.1 事件契约（已在 0.2.3-alpha.3 源码核实）
+
+```js
+// 正文流式：按 agent 过滤；chunk 里只取 text-delta
+ctx.on('agent/assistant-stream', ({ agent, frame }) => {
+  if (agent !== ourAgent) return
+  if (frame.type === 'chunk' && frame.chunk.type === 'text-delta') buffer(frame.chunk.text)
+  if (frame.type === 'end') flush()          // outcome.kind === 'committed' | 'abandoned'
+})
+
+// 工具进度：会话事件流（hook 到 session/event，按 sessionId 过滤）
+ctx.on('session/event', (ev) => {
+  if (ev.type === 'tool/call') onToolStart(ev.data)     // 可发 type 11 气泡
+  if (ev.type === 'tool/result') onToolEnd(ev.data)     // 可发 type 12 气泡
+})
+```
+
+- `frame` 结构：`{type:'start', turn, step}` / `{type:'chunk', index, chunk}` / `{type:'end', outcome}`；
+  `chunk` 为 `StreamChunk`：`text-delta`（正文）、`reasoning-delta`（思考，**不要发**）、`tool-call-delta`（工具参数增量）。
+- 同一回合可能有多条 assistant 流（工具调用之间）；以 `turn` 归并，`end(committed)` 后等 `whenIdle()` 收尾。
+
 ## 6. 斜杠命令（owner-only；未知命令不转给模型）
 
 | 命令 | 行为 |
