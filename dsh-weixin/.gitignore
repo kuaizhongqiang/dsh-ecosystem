@@ -1,0 +1,6 @@
+# 本地开发/测试产物，绝不入库
+node_modules/
+*.log
+.DS_Store
+coverage/
+tmp/
