@@ -1,5 +1,18 @@
 # dsh-launcher 生态计划 —— 工作日志
 
+## 2026-12-01 v0.12.1 发布（dsh-weixin #92/#93/#94 实测反馈）
+
+**发布**：tag `v0.12.1`（发布提交 `3f7253d`，重钉插件源 commit `0c34b97`），CI run `46583922262` 全绿（6 job，含 plugins manifest 校验）。资产：`dsh-launcher.exe`、`dsh-launcher-setup-0.12.1.exe`、`dsh-vscode-0.12.1.vsix`、`dshcli-0.12.1.exe`、`dshcli-0.12.1-linux-x64`（另带无版本号别名）；**没有** dsh 本体/桌面版资产。
+
+**三项实测反馈**
+1. #92 微信专用 agent preset：`dsh-weixin/packages/dsh-weixin/cordis.patch.yml` 声明 `preset-weixin`（id `weixin`，order 5，人格前缀写明手机通道约束），`Config.defaultPreset` 默认值 `standard` → `weixin`。该 preset **不含** `tool-ask-user` 与 `plan-mode`，保留 bash/pwsh/fs/fs-search/jobs/schedule/skills/goal/todo/compaction/delegation/web/cordis/present/document/plugin-manager。
+2. #93 peer 级 preset 切换：`/preset`（无参 → 当前/覆盖/全局 + 名册）、`/preset <id>`（只写本 peer 覆盖）、`/preset reset`（清除覆盖，`delete state.presetId`）三种用法；`session/preset` 分发支持 info/reset/set，均只影响下一次新建会话，不动全局默认。
+3. #94 手机不可见交互下线：微信通道不再挂提问卡片/计划模式，人格前缀要求「澄清只发一条纯文本」「危险操作走 /approve」。web 侧 `ask_user_question` 不受影响（preset 级差异）。
+
+**文档**：`dsh-weixin/docs/001-design.md`（§4.2 默认 preset、§6 `/preset` 三用法、§12 `defaultPreset` 默认值、新增 §12.1 preset 声明面）、`docs/009-commands.md`（三用法 + helper + peer 级语义）、README 进度。
+
+**验证**：插件单测 `node --test test/*.test.mjs client/test/*.test.mjs` → 294 pass / 0 fail；`--dump-config` 确认 `preset-weixin` 可解析；本机运行实例真机现象见 `dsh-weixin/docs/acceptance/2026-12-01.md`。
+
 ## 2026-12-01 v0.12.0 发布（dsh-weixin 入清单；发布不再含 dsh 本体/桌面版）
 
 **发布**：tag `v0.12.0`（commit `97510ee`），CI 全绿。资产：`dsh-launcher(.exe/setup)`、`dshcli(.exe/linux)`、`dsh-vscode vsix`；**没有** dsh 本体/桌面版资产（按本次要求移除 `desktop-mirror` job 与镜像脚本）。
