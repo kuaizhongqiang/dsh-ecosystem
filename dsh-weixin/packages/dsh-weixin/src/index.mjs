@@ -453,20 +453,29 @@ export class WeixinHost {
       log: this.#logger,
     })
 
+    // Every new agent needs an explicit route, otherwise the first turn fails
+    // with `agent ... has no provider/model`. Resolve the deployment default and
+    // let the configured `model` override only the model id.
     let agentOptions
-    if (cfg.model !== '') {
-      const defaultModel = this.#service('agentDefaultModel')
-      let selection
-      try {
-        selection = defaultModel?.currentSelection?.()
-      } catch {
-        selection = undefined
+    const defaultModel = this.#service('agentDefaultModel')
+    let selection
+    try {
+      selection = defaultModel?.currentSelection?.()
+    } catch {
+      selection = undefined
+    }
+    const provider = typeof selection?.provider === 'string' ? selection.provider : ''
+    const modelId = cfg.model !== '' ? cfg.model : (typeof selection?.model === 'string' ? selection.model : '')
+    if (provider !== '' && modelId !== '') {
+      agentOptions = {
+        provider,
+        model: modelId,
+        ...(typeof selection?.reasoningEffort === 'string'
+          ? { reasoningEffort: selection.reasoningEffort }
+          : {}),
       }
-      if (typeof selection?.provider === 'string' && selection.provider !== '') {
-        agentOptions = { provider: selection.provider, model: cfg.model }
-      } else {
-        this.#logger('warn', 'weixin model override ignored: no provider in agentDefaultModel')
-      }
+    } else {
+      this.#logger('warn', 'weixin: no default model resolved; WeChat turns will fail until agentDefaultModel is configured')
     }
 
     this.#bridge = new SessionBridge({
