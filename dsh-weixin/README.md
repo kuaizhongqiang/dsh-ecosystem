@@ -35,7 +35,8 @@ dsh-weixin/
 │   ├── 001-design.md         # 架构、会话桥、流式、上下文、命令、通知、设置页
 │   ├── 002-ilink-protocol.md # iLink 协议笔记（已验证字段 + 坑 + 待实测）
 │   ├── 003-security.md       # 公开仓库产品的威胁模型与安全基线
-│   └── 004-plan.md           # 里程碑 / issue 拆分 / 验收标准
+│   ├── 004-plan.md           # 里程碑 / issue 拆分 / 验收标准
+│   └── 005-inbound.md        # 入站归一化、媒体落盘、去重与游标契约（issue 03）
 ├── packages/dsh-weixin/      # 单一插件包（host + client 入口）
 │   ├── src/protocol/         # iLink 协议层（登录/长轮询/收发/媒体/typing）
 │   ├── src/inbound/          # 入站归一化 + 媒体下载/解密/落盘

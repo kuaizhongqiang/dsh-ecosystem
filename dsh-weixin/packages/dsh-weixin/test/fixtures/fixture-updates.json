@@ -1,0 +1,88 @@
+{
+  "ret": 0,
+  "get_updates_buf": "cursor-fixture-1",
+  "msgs": [
+    {
+      "message_id": "fixture-msg-0001",
+      "message_type": 1,
+      "from_user_id": "fixture-user@im.wechat",
+      "to_user_id": "fixture-bot@im.bot",
+      "create_time_ms": 1796000000000,
+      "context_token": "fixture-context-token",
+      "item_list": [
+        {
+          "type": 1,
+          "text_item": {
+            "text": "五个 item 的夹具消息"
+          }
+        },
+        {
+          "type": 2,
+          "image_item": {
+            "aeskey": "00112233445566778899aabbccddeeff",
+            "media": {
+              "encrypt_query_param": "fixture-image",
+              "full_url": "https://novac2c.cdn.weixin.qq.com/c2c/download?encrypted_query_param=fixture-image"
+            }
+          }
+        },
+        {
+          "type": 3,
+          "voice_item": {
+            "text": "语音转写：你好",
+            "encode_type": 6,
+            "sample_rate": 24000,
+            "media": {
+              "encrypt_query_param": "fixture-voice",
+              "aes_key": "ABEiM0RVZneImaq7zN3u/w==",
+              "full_url": "https://novac2c.cdn.weixin.qq.com/c2c/download?encrypted_query_param=fixture-voice"
+            }
+          }
+        },
+        {
+          "type": 4,
+          "file_item": {
+            "file_name": "../../文档.pdf",
+            "media": {
+              "encrypt_query_param": "fixture-file",
+              "aes_key": "MDAxMTIyMzM0NDU1NjY3Nzg4OTlhYWJiY2NkZGVlZmY=",
+              "full_url": "https://novac2c.cdn.weixin.qq.com/c2c/download?encrypted_query_param=fixture-file"
+            }
+          }
+        },
+        {
+          "type": 5,
+          "video_item": {
+            "media": {
+              "encrypt_query_param": "fixture-video",
+              "aes_key": "ABEiM0RVZneImaq7zN3u/w==",
+              "full_url": "https://novac2c.cdn.weixin.qq.com/c2c/download?encrypted_query_param=fixture-video"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "message_id": "fixture-msg-0002",
+      "message_type": 1,
+      "from_user_id": "fixture-user@im.wechat",
+      "to_user_id": "fixture-bot@im.bot",
+      "create_time_ms": 1796000060000,
+      "context_token": "fixture-context-token-2",
+      "item_list": [
+        {
+          "type": 3,
+          "voice_item": {
+            "encode_type": 6,
+            "sample_rate": 24000,
+            "media": {
+              "encrypt_query_param": "fixture-voice-2",
+              "aes_key": "MDAxMTIyMzM0NDU1NjY3Nzg4OTlhYWJiY2NkZGVlZmY=",
+              "full_url": "https://novac2c.cdn.weixin.qq.com/c2c/download?encrypted_query_param=fixture-voice-2"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
