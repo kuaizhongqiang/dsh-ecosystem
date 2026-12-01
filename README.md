@@ -52,12 +52,13 @@ TBP（工具协议 + 会话绑定）是两条路线；维护两套语义的成�
 ```
 dsh-ecosystem/                  # 单一权威 git(全部代码 + 历史)
 ├── docs/                       # 单一事实源
-├── scripts/                    # 伞仓级脚本(verify-release.mjs 发布校验门;mirror-desktop.mjs 上游桌面版镜像)
+├── scripts/                    # 伞仓级脚本(verify-release.mjs 发布校验门)
 ├── .github/workflows/          # release.yml = 全量发布 CI(tag v* 触发)
 ├── README.md / .AGENT.md / .gitmodules / LICENSE
 ├── dsh-launcher/               # L0 载体(安装 + 启动引导器;含插件源清单 ecosystem.json)
 ├── dsh-cli/                    # L1.5 入口层(终端 CLI + 本机工具服务:给别的 agent 调 dsh;见 docs/dsh-cli-*.md)
-├── dsh-plugins/                # L3 插件合集(默认清单 9 包 + install-* 技能)
+├── dsh-plugins/                # L3 插件合集(默认清单 + install-* 技能)
+├── dsh-weixin/                 # L3.5 微信 IM 套件(iLink 通道/会话桥/工具/审批/通知/设置页;bundle 安装)
 ├── dsh-vscode/                 # L4 VSCode 扩展
 ├── agent-memory/               # L5 记忆层(协议桥源码 + TBP v1;记忆引擎为第三方上游;OpenClaw 已停支持)
 └── deepseek-harness/           # ← 唯一 git 子模块(官方只读,按需 --init;桌面版 apps/desktop 在此)
@@ -67,12 +68,13 @@ dsh-ecosystem/                  # 单一权威 git(全部代码 + 历史)
 
 | 目录 | 角色 | 来源仓(归档) | 并入 HEAD | 当前版本 |
 |---|---|---|---|---|
-| [dsh-launcher](dsh-launcher/) | L0 载体(伞仓核心) | kuaizhongqiang/dsh-launcher | `979cec6` | 0.11.5 |
-| [dsh-cli](docs/dsh-cli-design.md) | **L1.5 入口层**(终端 CLI + 本机工具服务:让别的 agent 能调 dsh 执行任务) | 伞仓内目录 `dsh-cli/` | `0.11.0` | 0.11.5 |
+| [dsh-launcher](dsh-launcher/) | L0 载体(伞仓核心) | kuaizhongqiang/dsh-launcher | `979cec6` | 0.11.8 |
+| [dsh-cli](docs/dsh-cli-design.md) | **L1.5 入口层**(终端 CLI + 本机工具服务:让别的 agent 能调 dsh 执行任务) | 伞仓内目录 `dsh-cli/` | `0.11.0` | 0.11.8 |
 | [dsh-plugins](dsh-plugins/) | L3 插件(默认清单 9 包 + 技能) | kuaizhongqiang/dsh-plugins | `7a1b8a9` | 随伞仓 |
 | [agent-memory](agent-memory/) | L5 记忆层(协议桥 + TBP v1: MCP 桥/HTTP 桥/autostore) | kuaizhongqiang/TencentAgentMemoryBridge | `4080826` | 0.3.0 / mcp-bridge 0.5.0 |
-| [dsh-vscode](dsh-vscode/) | L4 扩展(Open VSX + 优雅升级) | kuaizhongqiang/dsh-vscode | 随伞仓 | 0.11.5 |
-| [desktop](docs/modules/dsh-desktop.md) | L4 桌面客户端(**已归上游**;伞仓只镜像 win-x64 安装包) | deepseek-ai/deepseek-harness `apps/desktop` | 随子模块 | 0.1.7-rc.2 |
+| [dsh-vscode](dsh-vscode/) | L4 扩展(Open VSX + 优雅升级) | kuaizhongqiang/dsh-vscode | 随伞仓 | 0.11.8 |
+| [dsh-weixin](dsh-weixin/README.md) | L3.5 微信 IM 套件(单人单聊:iLink 通道/会话桥/工具/审批/通知/设置页) | 伞仓内目录 `dsh-weixin/` | `2026-12-01` | 0.1.0 |
+| [desktop](docs/modules/dsh-desktop.md) | L4 桌面客户端(**已归上游;本仓不发布/不镜像**) | deepseek-ai/deepseek-harness `apps/desktop` | 随子模块 | 0.1.7-rc.2 |
 | deepseek-harness | L2 本体(官方只读) | deepseek-ai/deepseek-harness | 子模块 `477b4f42` | — |
 
 > 组件目录为伞仓 git 的普通目录(嵌套 .git/.gitmodules 已清除),随伞仓统一提交;插件集即
@@ -91,9 +93,9 @@ git submodule update --init deepseek-harness   # 可选:需要 dsh 本体源码�
 ## 发布(全量,自动化)
 
 打 `v0.8.0` 式 tag → 伞仓根 CI 发布全部:launcher(portable+NSIS)/ dsh-cli(exe + Linux 单文件 + npm)/
-vscode(VSIX+Open VSX)/ plugins(清单校验)/ **desktop-mirror(镜像上游桌面版 win-x64 安装包)**。
+vscode(VSIX+Open VSX)/ plugins(清单校验)。**不发布 dsh 本体/桌面版**(归上游官方渠道)。
 详见 [docs/RELEASING.md](docs/RELEASING.md):
-- 前置:三方组件版本 bump(launcher / vscode / dsh-cli)+ 插件清单同步(如有)+ desktop 镜像 pin 与子模块同号 +
+- 前置:三方组件版本 bump(launcher / vscode / dsh-cli)+ 插件清单同步(如有)+
   `node scripts/verify-release.mjs` 通过
 - CI 需要 secrets:`OVSX_PAT`(vscode → Open VSX,可选)、`NPM_TOKEN`(dsh-cli → npm,可选)
 - 产物与 Release 见 https://github.com/kuaizhongqiang/dsh-ecosystem/releases
@@ -132,8 +134,8 @@ Issue / PR 模板与发布说明模板在 [`.github/`](.github/)。
 
 - **[deepseek-harness](deepseek-harness)(唯一 git 子模块)**:官方上游,版权归 **deepseek-ai**;
   按其自身 `LICENSE` 与 `THIRD_PARTY_NOTICES.md` 使用 —— 本仓**只读跟随**(锁 commit),不改写、不重打包。
-- **desktop(桌面版)**:同样归上游(`deepseek-harness/apps/desktop`);本仓自 2026-09-28 起不再自建,
-  Release 里的桌面版安装包是**原样镜像**,权利与许可归上游。
+- **desktop(桌面版)与 dsh 本体**:归上游(`deepseek-harness`);本仓不构建、不发布、不镜像,
+  需要请到官方渠道下载。
 - **agent-memory 的记忆引擎**:第三方上游(TencentDB Agent Memory,本地部署分支),按其自身许可;
   本仓只含协议桥 / 接入器。
 - **dsh-plugins 内各插件**:插件代码本仓 MIT;它们调用的外部服务与第三方包 / 工具

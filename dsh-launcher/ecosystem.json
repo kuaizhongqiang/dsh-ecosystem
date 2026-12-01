@@ -7,7 +7,7 @@
   "plugins": {
     "source": {
       "repo": "https://github.com/kuaizhongqiang/dsh-ecosystem.git",
-      "commit": "4265822a42c4850f34f9fc16d613f3fac7a226fe"
+      "commit": "96c7dd9e7b59b1615a6374d164f9a6daef3edda7"
     },
     "packages": [
       {
@@ -71,6 +71,13 @@
         "dir": "dsh-plugins/plugins/agent-memory-dsh-plugin",
         "sha256": {
           "install.ps1": "531001b1c64d9afcc926ebd518dff9a680e5a731eeb5332deca7dcdce53ce5cc"
+        }
+      },
+      {
+        "id": "dsh-weixin",
+        "dir": "dsh-weixin",
+        "sha256": {
+          "install.ps1": "0a68ac4268e3f8ebdf7f93ce84560e9925736b9081c454f4884d75ec26d0478b"
         }
       }
     ]
