@@ -62,11 +62,11 @@ export { Config }
 export const name = 'weixin'
 
 /**
- * `tools` is the only required service: without it the plugin has nothing to
- * register, while `agents`/`cliAccounts` are used lazily so a headless profile
- * can still load the package.
+ * Cordis resolves service properties only for injected services; accessing an
+ * uninjected one throws (0.2.3-alpha.3: `cannot get property "agents" without
+ * inject`). The web composition mounts all four, so the product declares them.
  */
-export const inject = ['tools']
+export const inject = ['tools', 'agents', 'agentPresets', 'cliAccounts']
 
 export const DEFAULT_RECONCILE_MS = 5_000
 const DEFAULT_BOT_AGENT = `dsh-weixin/${version}`
