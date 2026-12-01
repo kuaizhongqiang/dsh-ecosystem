@@ -127,7 +127,10 @@ POST /ilink/bot/sendmessage
 
 **出站（本地文件 → 微信）**
 
-1. 读明文：`rawsize = bytes.length`；`rawfilemd5 = md5(明文).hex`；`filesize = ceil(rawsize/16)*16`（AES-ECB 补齐后长度）。
+1. 读明文：`rawsize = bytes.length`；`rawfilemd5 = md5(明文).hex`；
+   `filesize = ceil((rawsize+1)/16)*16`（PKCS7 补齐后长度）。注意：`rawsize` 恰为 16 的整数倍时
+   PKCS7 会补满一整块；官方实现是 `aesEcbPaddedSize = Math.ceil((rawsize+1)/16)*16`，
+   不要写成 `ceil(rawsize/16)*16`。
 2. 生成 `filekey = randomBytes(16).hex`（32 字符）；`aeskey = randomBytes(16)`（**hex 字符串** 32 字符，上传时用 hex）。
 3. `POST /ilink/bot/getuploadurl`：`{ filekey, media_type, to_user_id, rawsize, rawfilemd5, filesize, no_need_thumb: true, aeskey: <hex> }`。
    响应给 `upload_full_url`（优先）或 `upload_param`。
@@ -153,7 +156,9 @@ POST /ilink/bot/sendmessage
 3. 解密：`aes_key = base64decode(item.aes_key)` → 得到 hex 字符串 → `Buffer.from(hex,'hex')` 才是真正的 16 字节 key；`AES-128-ECB` 解密后去 PKCS7 补齐。
 4. 文件名：`file_item.file_name` 只取 basename；未知类型按魔数猜扩展名（png/jpg/gif/webp/mp4/pdf/zip）。
 - 入站媒体体积上限：官方插件默认单文件 25MB、账号缓存 256MB；出站待实测。
-- 语音：入站 silk 可用官方插件自带转码转 wav；**出站 wav→silk 编码未验证**，v1 标实验，失败降级为「文本 + 文件」。
+- 语音：入站 silk 可用官方插件自带转码转 wav。出站 wav→silk **编码**已离线验证（`silk-wasm@3.7.1`
+  可把 24 kHz mono WAV 编成 `#!SILK_V3`，解码回来的 PCM 长度一致），但 **iLink 是否接受并播放
+  未真机验证**；v1 仍标实验，失败降级为「文本 + 文件」。见 §7 T9。
 
 ## 5. 状态与辅助
 
@@ -196,6 +201,18 @@ POST /ilink/bot/getuploadurl { filekey, media_type, to_user_id,
 | T10 | 入站图片/文件/语音 | 各发 1 条 | 模型能拿到路径/转写文本 |
 | T11 | `-14` 恢复 | 换 token 环境变量模拟 | 状态变「需重扫」，重扫后恢复 |
 | T12 | 重启恢复 | 重启 dsh | 游标/context_token 恢复，不重放 |
+
+> **T9 语音出站结论（2026-12-01，离线实测，未真机）**：`silk-wasm@3.7.1` 的 `encode()` 可把
+> 24 kHz / 单声道 / 16-bit WAV（500 ms，24,044 B）编成 2,159 B 的 SILK_V3（文件头
+> `02 23 21 53 49 4c 4b 5f 56 33`），`decode()` 回 24,000 B PCM（时长 540 ms 为解码侧帧对齐）。
+> 编码链路可行；但 iLink 是否接受 `voice_item`（`encode_type: 6`）并播放尚未真机验证，
+> 因此 **v1 继续降级「文本 + 文件」**，不把 T9 标记为通过。复现：
+>
+> ```bash
+> mkdir -p /tmp/silk-exp && cd /tmp/silk-exp && npm init -y && npm install silk-wasm@3.7.1
+> SILK_WASM_PATH=/tmp/silk-exp/node_modules/silk-wasm/lib/index.mjs \
+>   node dsh-weixin/packages/dsh-weixin/spike/wav-to-silk.spike.mjs
+> ```
 
 ## 8. 已知坑（照抄前人结论，避免重踩）
 

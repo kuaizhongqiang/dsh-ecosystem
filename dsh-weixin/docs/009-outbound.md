@@ -237,6 +237,7 @@ packages/dsh-weixin/src/outbound/
 ├── undelivered.mjs  # JSONL 追加/读取/原子删除、0600
 ├── typing.mjs       # typing 开始/keepalive/取消
 ├── sender.mjs       # 组包、队列、重试、-14、流式、占位、进度
+├── media.mjs        # #72 图片/视频/文件加密上传 → 可直接交给 sendMedia 的 item
 └── index.mjs        # 导出
 ```
 
@@ -249,6 +250,7 @@ node --test dsh-weixin/packages/dsh-weixin/test/outbound-*.test.mjs
 ## 9. 遗留 / 上游依赖
 
 1. `api.sendMessage` / `api.sendTyping` 由 #67 协议层 `createIlinkApi` 提供；本 issue 只按 §1.2 的 seam 注入。
-2. `sendMedia` 的加密上传由 #72 实现；本 issue 只验证「已上传 item → 组包发送」。
+2. `sendMedia` 的加密上传由 #72 的 `src/outbound/media.mjs` 提供（`uploadImage` / `uploadVideo` /
+   `uploadFile` 返回可直接交给 `sendMedia` 的 item）；本 issue 只验证「已上传 item → 组包发送」。
 3. 001 §4.3 的 >8 段转 `.md` 文件依赖 #72；未在本 issue 实现。
 4. 002 §7 的 T3（流式多消息）/T4（限流阈值）/T12（重启恢复）需真机扫码后回写结论。
