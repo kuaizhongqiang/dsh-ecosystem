@@ -77,7 +77,15 @@ state = { sessionId, presetId, model?, createdAt, lastActiveAt, turns, title }
   })
   ```
 
-  会话恢复时不要重新挂载（session 已记录 preset；`presetForSession(session)` 可读取）。
+  **恢复也必须传 `setup` 重新挂载 preset**（0.2.3-alpha.3 实测：`ctx.agents.resume` 不传 `setup` 时工具集为空；
+  上游 `packages/api/session-controller/src/agent.ts` 的 `resumeObserved` 也是用 `presetForSession` 的记录值重新 mount）：
+
+  ```js
+  const recorded = ctx.agentPresets.presetForSession(agent.session) // create 时为 null
+  await ctx.agentPresets.mount(agentCtx, recorded ?? configuredPreset)
+  ```
+
+  配置默认值只用于新建，不覆盖会话已记录的 preset；记录值已从 roster 删除时按「恢复失败」处理。
 - 记忆：会话 `cwd` 决定 task 桶；微信会话建议固定 `cwd`（默认 `$DSH_HOME`，设置页可配），并可通过 `/bind <task_id>`（v1.1）显式绑定记忆桶。
 
 ### 4.3 截断与生命周期（对应「截断和 new」）
