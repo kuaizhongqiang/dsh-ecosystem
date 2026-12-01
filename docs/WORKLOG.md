@@ -1,5 +1,34 @@
 # dsh-launcher 生态计划 —— 工作日志
 
+## 2026-12-01 dsh-weixin 实现推进（superagent 产出合并，7 个模块入 main）
+
+**已合并（每项均有离线单测，main 当前 175 测试全过）**
+
+| 模块 | issue | 要点 |
+|---|---|---|
+| 入站解析与媒体下载 | #69 | 5 类 item、CDN+AES 解密落盘、25MiB、basename 防穿越、去重 + 先交付后推游标 |
+| 会话桥 | #70 | peer↔session、create/resume 重挂 preset、followup、流式聚合、工具进度、/stop、空闲回收；真 harness spike 14 检查 |
+| 出站发送器 | #71 | 2000 字切分、5/60s 限流、重试、-14 标记、undelivered 续发、typing/占位、流式分段 |
+| 斜杠命令与自动会话 | #73 | 9 条命令、owner 校验、三种自动换新、bridge rotate/setModel/setPreset |
+| 工具面 | #74 | wechat_send_text/send_media/list_chats/status；recipient/路径/密钥拦截 |
+| 审批应答器 | #76 | agent 作用域 approval/request、6 位一次性 code、60s fail-closed |
+| 设置页配置 | #75 | settings.section(id=weixin)、四组配置、真实渲染截图验收；连接提示去插件页 |
+
+**架构修正（关键）**
+1. 第三方插件**不能**新增 Remote 命名空间（`dsh-api-remotes/client` 固定列表 + 代码生成）→ 连接/二维码改走 **connector account（插件页）+ 包内 CLI**，设置页只做配置。见 `dsh-weixin/docs/008-connection-ux.md`。
+2. `ctx.agents.resume` 必须传 `setup` 重挂会话记录的 preset，否则工具集为空（001 §4.2 已改）。
+3. 媒体算法字段级核实（filekey/aeskey hex、CDN POST、`x-encrypted-param`、`aes_key=base64(hex)`），见 002 §4.2。
+
+**仍在队列（superagent 继续跑）**
+- #67 协议层（进行中）、#77 通知（进行中）、#72 媒体出站、#68 集成骨架（package.json/入口/accounts/poller，最后落地）。
+
+**下一步（会话恢复后按序做）**
+1. 合 #67/#77/#72 的 PR（用 `dsh-weixin/scripts/review.mjs` 三项检查 + `open-pr.mjs` 接管交付）。
+2. 等 #68 交付后：`pnpm install` 插件包、跑 `install/`、重启 dsh、验证插件页连接卡片与设置页。
+3. 由用户微信扫码，按 `docs/acceptance/RUNBOOK.md` 跑 T1–T12（含 T2b 工具进度气泡、限流与 24h 窗口实测），结论回写 002 实测表。
+
+**文件清单**：`dsh-weixin/**`（7 个模块 + 文档 000–010）、`docs/WORKLOG.md` 本条。
+
 ## 2026-12-01 dsh-weixin 微信 IM 套件立项（设计定稿 + M9 派单）
 
 **用户决策**：常驻通道要和 dsh session 机制有机结合；只走 iLink（微信 ClawBot），设置页里放二维码 tab；单人单聊；专有 session；流式回复（需实测）；图片/语音/文件必须有（能否推按实测）；做成 dsh 生态的完整产品，放根目录专属文件夹；公开仓库按产品级安全考虑。
