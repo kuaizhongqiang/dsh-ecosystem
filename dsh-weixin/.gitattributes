@@ -1,0 +1,2 @@
+# 测试夹具是二进制（AES 密文/伪 PNG），不要按文本做换行与空白检查。
+packages/dsh-weixin/test/fixtures/*.bin binary

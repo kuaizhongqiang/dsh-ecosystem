@@ -17,6 +17,21 @@
 ### 文件清单
 `dsh-weixin/README.md`、`dsh-weixin/docs/000-research.md`、`001-design.md`、`002-ilink-protocol.md`、`003-security.md`、`004-plan.md`
 
+## 2026-12-01 dsh-weixin 入站解析与媒体下载（issue #69）
+
+- 新增 `dsh-weixin/docs/005-inbound.md`：入站归一化模型、媒体落盘路径/文件名、AES 解密、
+  大小上限、失败降级、去重与「先处理消息后推进游标」的契约（issue 03）。
+- 新增 `dsh-weixin/packages/dsh-weixin/src/inbound/`（纯 Node ESM `.mjs`，无构建、无第三方依赖）：
+  `parse.mjs`（5 类 item + 文本/语音转写/占位符）、`media.mjs`（CDN 下载、AES-128-ECB、
+  25MiB 上限、basename 安全、语音 silk 可选转码）、`dedupe.mjs`（message_id 去重，可持久化）、
+  `pipeline.mjs`（批处理 + 游标顺序 + 失败降级）。
+- 单测 31 项全过（`node --test dsh-weixin/packages/dsh-weixin/test/*.test.mjs`），不触网；
+  含加密 fixture、5 类 item、超限、去重跨重启、崩溃后不推进游标、路径穿越等。
+- 依赖 issue 02 的插件骨架（package.json / host 入口 / 账号服务）尚未合入 main，本切片通过注入
+  `fetch`/`cursor`/`dedupe` 保持可独立测试；由 02 合入后接线。
+- 文件清单：`dsh-weixin/docs/005-inbound.md`、`dsh-weixin/packages/dsh-weixin/src/inbound/*`、
+  `dsh-weixin/packages/dsh-weixin/test/*`、`dsh-weixin/README.md`、本行（004 §5 允许的最小外围改动）。
+
 ## 2026-11-27 记忆引擎 atomic/update 基线行缺陷修复 + admin 0.1.2（Windows 侧验收）
 
 **用户诉求**：「记忆系统这轮修好了 4 件事，你只需做 3 步操作」→ Windows 侧按 3 步落地并回传验收证据；
