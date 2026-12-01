@@ -1,0 +1,24 @@
+{
+  "wait": { "status": "wait" },
+  "scaned": { "status": "scaned" },
+  "need_verifycode": { "status": "need_verifycode" },
+  "verify_code_blocked": { "status": "verify_code_blocked" },
+  "scaned_but_redirect": {
+    "status": "scaned_but_redirect",
+    "redirect_host": "ilinkai-redirect.example.invalid"
+  },
+  "expired": { "status": "expired" },
+  "binded_redirect": {
+    "status": "binded_redirect",
+    "bot_token": "fixture-bot-token-bound",
+    "ilink_bot_id": "fixture-bot-bound@im.bot",
+    "baseurl": "https://ilinkai.example.invalid"
+  },
+  "confirmed": {
+    "status": "confirmed",
+    "bot_token": "fixture-bot-token",
+    "ilink_bot_id": "fixture-bot@im.bot",
+    "baseurl": "https://ilinkai.example.invalid",
+    "ilink_user_id": "fixture-owner@im.wechat"
+  }
+}

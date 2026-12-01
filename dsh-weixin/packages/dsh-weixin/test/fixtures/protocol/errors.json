@@ -1,0 +1,6 @@
+{
+  "staleToken": { "ret": -14, "errmsg": "session timeout" },
+  "authFailed": { "ret": -2, "errmsg": "prepare failed" },
+  "generic": { "ret": -1, "errcode": -1, "errmsg": "fixture failure" },
+  "typing": { "ret": 0, "errmsg": "ok" }
+}

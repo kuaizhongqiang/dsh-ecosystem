@@ -206,3 +206,57 @@ POST /ilink/bot/getuploadurl { filekey, media_type, to_user_id,
 5. 不要用「保活脚本/伪造消息」绕过 24h 窗口——条款禁止，且会被风控。
 6. 媒体上传的 `encryptQueryParam` 与 `aesKey` 必须与加密时一致，否则对方收到乱码。
 7. 同一账号并发发送会乱序；发送必须串行（每 peer 一把锁，全局限流）。
+
+## 9. 协议层实现契约（`packages/dsh-weixin/src/protocol/`，issue #67）
+
+> 纯 ESM `.mjs`、无构建步骤；仅依赖 `node:*` 与注入的 `fetch`。来源为
+> `@tencent-weixin/openclaw-weixin@2.4.10`（Tencent，MIT，git tag `v2.4.10` →
+> commit `c6643f6f0ac03574eb126f2d69569ea4267cc3c6`）；只移植协议相关文件，
+> 原 `LICENSE` 与来源说明见 `src/protocol/LICENSE`、`src/protocol/NOTICE.md`。
+> `src/inbound/` 与 `src/outbound/` 复用这里的 AES/CDN 与文本切分实现，不保留第二套。
+
+| 文件 | 职责 |
+|---|---|
+| `constants.mjs` | wire 常量：`MessageType` / `MessageItemType` / `UploadMediaType` / `MessageState` / `TypingStatus` |
+| `errors.mjs` | `IlinkError`、ret/HTTP/网络错误归一与 `code`/`retryable` 映射 |
+| `headers.mjs` | `X-WECHAT-UIN`、`iLink-App-ClientVersion`、`base_info` 与固定请求头 |
+| `http.mjs` | JSON POST/GET、超时/abort、uint64 id 无损解析、脱敏日志 |
+| `api.mjs` | `createIlinkApi`：getupdates/sendmessage/getuploadurl/getconfig/sendtyping/notifystart/notifystop |
+| `auth.mjs` | `createQrLogin`：取码、8 状态轮询、PIN、IDC 重定向、过期刷新 |
+| `cdn.mjs` | AES-128-ECB、aesKey 解析、CDN 下载/上传（与入站共用） |
+| `media.mjs` | 出站加密上传、item 组装、silk→wav 转码 |
+| `text.mjs` | 2,000 码点文本切分（出站复用） |
+
+**API 约定**
+
+- `createIlinkApi({ fetch, logger, baseUrl, token, channelVersion, botAgent, appId })`；
+  每个方法都接受 `account`（含 `id`/`baseUrl`/`token`/`channelVersion`/`botAgent`/`ilinkUserId`），
+  账号字段优先于工厂默认值。
+- `sendMessage({ account, body })` 原样发送调用方组好的 `msg`；仅当 `body.base_info` 缺失时补默认值，
+  不覆盖 sender（#71）已经填好的 `base_info`。
+- `getUpdates({ account, cursor, signal })`：服务端 hold 超时视为空响应
+  `{ ret: 0, msgs: [], get_updates_buf: <原游标> }`，由 poller 直接重试；外部 abort 抛 `ABORTED`。
+- `sendTyping({ account, toUserId, status })` 内部 `getconfig` 取 `typing_ticket`（按账号+peer 缓存），
+  使用 ≤3s 超时；拿不到 ticket 时抛 `TYPING_UNAVAILABLE`，由出站调用方静默降级。
+- 所有方法在 `ret`/`errcode` 非 0 时抛 `IlinkError`；`code` 映射：`-14`→`STALE_TOKEN`（不可重试）、
+  `-2`→`AUTH_FAILED`、其它→`API_ERROR`；HTTP 5xx/429 与网络错误 `retryable=true`，
+  4xx→`HTTP_CLIENT_ERROR`，响应非 JSON→`INVALID_RESPONSE`。
+- `parseWeixinApiJson` 把 `message_id`/`msg_id`/`svr_id` 的 JSON number 包成字符串，
+  避免 JS number 精度丢失（uint64）。
+
+**扫码登录（`createQrLogin`）**
+
+- `start()` → `{ qrcodeImgContent, expiresAt }`；`qrcode_img_content` 只在内存中转交调用方，
+  **不落盘、不进日志**；日志只记录状态名。
+- `wait({ requestVerifyCode?, onQrCode?, onStatus?, signal?, timeoutMs? })` 是主循环：
+  默认 1s 间隔、35s 长轮询、本地有效期 5 分钟；`expired`/`verify_code_blocked` 自动刷新，
+  最多刷新 3 次（初始码 + 3 次刷新）。`need_verifycode` 时若有 `requestVerifyCode` 回调则自动带上
+  `verify_code` 继续；否则返回 `{ connected: false, reason: 'need_verifycode' }`，调用方
+  `submitVerifyCode(code)` 后再次 `wait()`。
+- 结果：
+  - `confirmed` → `{ connected: true, credentials: { botToken, botId, baseUrl, userId } }`；
+  - `binded_redirect` → `{ connected: true, alreadyConnected: true, keepExistingToken: true }`，
+    **不报错**；响应若带凭据则一并返回，否则沿用本机已存 token；
+  - `scaned_but_redirect` → 以 `redirect_host` 切换后继续轮询（`https://<redirect_host>`）；
+  - 刷新次数用尽 / 超时 / abort / 未知状态 → `{ connected: false, reason: ... }`。
+- 设置页「刷新二维码」= 重新调用 `start()`；`start()` 每次都会重新 `get_bot_qrcode`。
