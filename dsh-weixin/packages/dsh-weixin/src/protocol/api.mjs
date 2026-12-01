@@ -250,6 +250,9 @@ export function createIlinkApi(options = {}) {
         timeoutMs: timeoutMs ?? timeouts.api,
         signal,
         label: 'sendMessage',
+        // Progress items (type 11/12) may be acknowledged with an empty 200
+        // body; text sends return JSON. Accept both.
+        allowEmpty: true,
       }),
     )
     return assertIlinkResponse(response, 'sendMessage')

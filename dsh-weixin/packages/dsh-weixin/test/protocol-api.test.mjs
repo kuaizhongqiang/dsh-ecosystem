@@ -117,6 +117,16 @@ test('sendMessage adds base_info when the caller omitted it', async () => {
   })
 })
 
+test('sendMessage tolerates an empty 200 body (progress items)', async () => {
+  const fetch = makeFetchSequence([textResponse('', { headers: { 'content-type': 'application/json' } })])
+  const api = createIlinkApi({ fetch, baseUrl: BASE_URL, token: ACCOUNT.token })
+  const response = await api.sendMessage({
+    account: ACCOUNT,
+    body: { msg: { to_user_id: 'peer', item_list: [{ type: 11 }] } },
+  })
+  assert.deepEqual(response, {})
+})
+
 test('getUploadUrl forwards the upload request fields', async () => {
   const fetch = makeFetchSequence([await rawFixtureResponse('getuploadurl.json')])
   const api = createIlinkApi({ fetch, baseUrl: BASE_URL, token: ACCOUNT.token })
