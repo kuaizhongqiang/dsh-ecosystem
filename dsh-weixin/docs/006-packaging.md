@@ -99,6 +99,7 @@ window.__ModuleLoader__.load({
 
 要点：
 - `settings.section` 的读写在 `@deepseek-ai/dsh-client-ui-settings`；Host 侧用 `settings` 命名空间暴露配置。
+- `settings.section` 条目的 `label` 是**本地化 thunk**（`ctx.locale`），页面组件由 shell 的 `settings.section.view` 工厂渲染，收到 `{ close }`；注册里不要直接渲染整页外壳。
 - 二维码这类动态数据：Client 通过 Host Remote（或降级为轮询 Host 工具）获取，**二维码图片不落盘、不进日志**。
 - 所有可见文案走 locale（`locale/zh.json` / `en.json`）。
 
