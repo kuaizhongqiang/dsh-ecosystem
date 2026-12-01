@@ -36,9 +36,13 @@ dsh-weixin/
 │   ├── 002-ilink-protocol.md # iLink 协议笔记（已验证字段 + 坑 + 待实测）
 │   ├── 003-security.md       # 公开仓库产品的威胁模型与安全基线
 │   └── 004-plan.md           # 里程碑 / issue 拆分 / 验收标准
-├── packages/
-│   ├── dsh-weixin/           # 插件包（host 入口 + client 入口 + 工具 + 设置页）
-│   └── ilink/                # 协议库（登录/长轮询/收发/媒体/typing）
+├── packages/dsh-weixin/      # 单一插件包（host + client 入口）
+│   ├── src/protocol/         # iLink 协议层（登录/长轮询/收发/媒体/typing）
+│   ├── src/inbound/          # 入站归一化 + 媒体下载/解密/落盘
+│   ├── src/bridge/           # peer ⇄ dsh session
+│   ├── src/outbound/         # 切分/节流/typing/重试/待送达
+│   ├── src/{tools,approval,notify}/  # 工具面 / 审批 / 通知
+│   └── client/               # 设置页（Settings → 微信）
 └── install/                  # 安装脚本、ecosystem 清单条目、install-weixin 技能
 ```
 
