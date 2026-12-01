@@ -7,7 +7,7 @@
   "plugins": {
     "source": {
       "repo": "https://github.com/kuaizhongqiang/dsh-ecosystem.git",
-      "commit": "0c34b971ec577a8a89b09e092ed104abdc3ae77b"
+      "commit": "d57e276c5c0ce622b22ef6e49397a940db278049"
     },
     "packages": [
       {
