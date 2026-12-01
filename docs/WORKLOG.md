@@ -1,5 +1,20 @@
 # dsh-launcher 生态计划 —— 工作日志
 
+## 2026-12-01 dsh-weixin 发布级验收完成（真机扫码通过，EPIC 收口）
+
+**结果**：插件以 bundle 安装进 web profile（`dsh-weixin/install/install.mjs`），重启后加载正常，owner 微信扫码连接成功。
+真机通过：文字/图片/文件/视频出站、图片落盘 + 语音转写入站、1200 字回复分段、微信会话内 bash/工具链、占位气泡与输入状态、重启恢复。
+
+**不支持**：语音出站。实验两条链路（`encode_type:6`；补 `voice_size/format`）均被服务端接受（返回 message_id）但客户端不展示 → 按不支持处理，工具保持 `VOICE_UNSUPPORTED` 并提示改发文件。
+
+**未压测/未到期**：限流阈值（按 5/60s 运行）、24h 主动推送窗口（逻辑与单测覆盖）、`-14` 恢复（需自然失效）。
+
+**验收中修复的 7 个问题**：inject 未声明、agent 无模型路由、协议异步就绪导致 runtime 持不可用 API、sendMessage 空响应被当错误重试、启动瞬间待送达恢复早于协议加载、notify 单测 flaky、以及一次历史遗留的 PR 交付阻塞（维护者接管推送）。
+
+**文档**：`dsh-weixin/docs/acceptance/2026-12-01.md`、`docs/002-ilink-protocol.md` 实测表、README 进度勾选。
+
+**后续可选**：语音出站（需客户端字段逆向）、限流小号压测、24h 窗口自然到期验证、`gh` 化安装（当前 launcher 不可用，手动 systemctl 重启）。
+
 ## 2026-12-01 dsh-weixin 全部模块入 main（11 个 issue，293 测试全过）
 
 **已合并（main `ddd0d5b`）**：#67 协议层、#68 插件骨架/账号/轮询/CLI/connector account、#69 入站媒体、
