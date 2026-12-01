@@ -210,6 +210,34 @@ Settings 新增 section `weixin`，六个分组：
 | 插件卸载/关闭 | 停轮询、dispose agent、flush 状态；token 保留（下次免扫码） |
 | 多账号 | 每账号独立 token/游标/限流；peer key 含 accountId |
 
+## 12. 配置项（Host Config schema，供 #68/#75 共用）
+
+用 Cordis 配置 schema（与其它插件一致：`export const Config = z.object({...})`）声明；**账号与 token 不进 Config**（在 `$DSH_HOME/weixin/accounts.json`，设置页通过 Host Remote 投影为脱敏视图）。
+
+| 字段 | 类型 | 默认 | 说明 |
+|---|---|---|---|
+| `enabled` | bool | true | 总开关（关=停轮询、工具仍注册但发送直接拒绝） |
+| `workspace` | string | `$DSH_HOME/weixin/workspace` | 微信会话 cwd（决定 fs 与记忆桶） |
+| `defaultPreset` | string | `standard` | 新建会话的 preset；不覆盖已记录值 |
+| `model` | string? | 空=跟随 preset/默认 | 新建会话的模型覆盖 |
+| `streaming.enabled` | bool | true | 流式回复 |
+| `streaming.minIntervalMs` | int | 2500 | 两段之间最小间隔 |
+| `streaming.maxChunksPerTurn` | int | 4 | 每回合最多几段 |
+| `streaming.placeholderAfterMs` | int | 4000 | 多久没字发占位（0=关） |
+| `flow.autoNewIdleDays` | int | 7 | 空闲超过即自动新会话 |
+| `flow.autoNewTurns` | int | 200 | 会话轮次上限 |
+| `flow.idleDisposeMinutes` | int | 30 | 空闲多久释放 agent（session 保留） |
+| `security.allowlist` | string[] | `[]` | 额外允许的 peer id（owner 始终允许） |
+| `security.approvalTimeoutMs` | int | 60000 | 审批等待 |
+| `security.maxApprovalsPerTurn` | int | 3 | 每回合审批上限 |
+| `security.dailyInbound` / `dailyOutbound` | int | 200 / 200 | 每日上限 |
+| `security.mediaMaxBytes` | int | 26214400 | 出站媒体上限（25MiB） |
+| `security.denyToolPrefixes` | string[] | `[]` | 工具黑名单前缀 |
+| `notify.onTurnEnd` / `onError` | bool | false / true | 回合结束/失败推送 |
+| `notify.quietHours` | string? | 空 | `"23:00-07:00"` 静默 |
+| `log.level` | string | `info` | 日志级别（始终脱敏） |
+
+设置页只编辑这些字段；账号/二维码/解绑走 Remote 操作。
 ## 11. 与发布/安装的关系
 
 - 包：单包 `packages/dsh-weixin`（npm `@kuaizhongqiang/dsh-weixin`，host + client 双入口），`engines.dsh` 对齐当前 0.2.x。
