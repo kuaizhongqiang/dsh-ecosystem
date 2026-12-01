@@ -14,6 +14,20 @@ import { randomUUID } from 'node:crypto'
 
 const MAX_RECORD_LENGTH = 64 * 1024
 
+/**
+ * Why a record is waiting.
+ *
+ * `window-expired` is written by the notify service (#77) before any iLink
+ * request: the 24h proactive window was already closed. The sender must not
+ * resume such a record on restart (it would bypass the window check); the
+ * notify service summarizes and removes it on the owner's next inbound.
+ */
+export const UNDELIVERED_REASONS = Object.freeze([
+  'send-failed',
+  'stale-token',
+  'window-expired',
+])
+
 /** Resolve `$DSH_HOME` the way the rest of the plugin does. */
 export function resolveDshHome(value) {
   const configured =
@@ -51,7 +65,7 @@ function sanitizeRecord(record) {
     contextToken: typeof record.contextToken === 'string' ? record.contextToken : null,
     clientId: typeof record.clientId === 'string' ? record.clientId : null,
     runId: typeof record.runId === 'string' ? record.runId : null,
-    reason: record.reason === 'stale-token' ? 'stale-token' : 'send-failed',
+    reason: UNDELIVERED_REASONS.includes(record.reason) ? record.reason : 'send-failed',
     attempts:
       Number.isSafeInteger(record.attempts) && record.attempts >= 0 ? record.attempts : 0,
     createdAt: Number.isSafeInteger(record.createdAt) ? record.createdAt : Date.now(),

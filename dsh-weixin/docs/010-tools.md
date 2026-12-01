@@ -47,6 +47,7 @@ registerWeixinTools(ctx, {
       return [{ peerUserId: 'o9cq...@im.wechat', lastActiveAt: 1796000000000 }]
     },
     // #71 sendText 的适配；返回 { ok, messageId, messageIds, segments, delivered, queued, error? }。
+    // #77 起建议包一层 notify.sendText(peer, text)：先做 24h 窗口判定，超窗返回 queued:true 而不发 iLink。
     async sendText(account, peerUserId, text, { signal }) {},
     // #72 上传 + #71 发送的适配；media = { path, kind, size } 或 { url, kind }。
     async sendMedia(account, peerUserId, media, { signal }) {},

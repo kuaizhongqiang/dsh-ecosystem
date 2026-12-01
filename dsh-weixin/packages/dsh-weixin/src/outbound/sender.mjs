@@ -211,6 +211,14 @@ export class OutboundSender {
     return records.filter((record) => record.accountId === this.#accountId)
   }
 
+  /**
+   * The shared queue instance (single writer per process, docs/009 §5).
+   * The notify service (#77) reuses it for over-window records.
+   */
+  get undeliveredStore() {
+    return this.#store
+  }
+
   async undeliveredCount() {
     return (await this.undelivered()).length
   }
@@ -586,7 +594,13 @@ export class OutboundSender {
       this.#log('warn', 'weixin undelivered read failed', { code: safeCode(err) })
       return
     }
-    const mine = records.filter((record) => record.accountId === this.#accountId)
+    // `window-expired` records belong to the notify service (#77): resending
+    // them here would bypass the 24h window check. They are summarized and
+    // removed on the owner's next inbound instead.
+    const mine = records.filter(
+      (record) =>
+        record.accountId === this.#accountId && record.reason !== 'window-expired',
+    )
     if (mine.length === 0) return
     this.#log('info', 'weixin resuming undelivered messages', { count: mine.length })
 
