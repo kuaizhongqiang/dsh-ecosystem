@@ -67,7 +67,17 @@ state = { sessionId, presetId, model?, createdAt, lastActiveAt, turns, title }
 ### 4.2 上下文
 
 - 上下文 = dsh session 的 event log（含工具调用、审批、压缩），**不另存**。
-- 系统提示/人格/工具集 = 选定的 agent preset（默认 `standard`；可在设置页改）。
+- 系统提示/人格/工具集 = 选定的 agent preset（默认 `standard`，web profile 里已声明，含 bash/fs/web/schedule/goal/subagent 等完整工具；设置页可切换成 `ptc`/`minimal`/`cordis` 或自定义）。
+  已核实的挂载方式（`packages/preset/agent-preset-registry`，`mount(ctx, id?)`）：
+
+  ```js
+  const handle = await ctx.agents.create({
+    sessionId,
+    setup: (agentCtx) => ctx.agentPresets.mount(agentCtx, presetId).then(() => {}),
+  })
+  ```
+
+  会话恢复时不要重新挂载（session 已记录 preset；`presetForSession(session)` 可读取）。
 - 记忆：会话 `cwd` 决定 task 桶；微信会话建议固定 `cwd`（默认 `$DSH_HOME`，设置页可配），并可通过 `/bind <task_id>`（v1.1）显式绑定记忆桶。
 
 ### 4.3 截断与生命周期（对应「截断和 new」）
