@@ -72,3 +72,4 @@ dsh-weixin/
 - [x] 里程碑与 issue（GitHub：M9 + #66–#79）
 - [x] 实现（11 个 issue 全部合入，293+ 测试）
 - [x] 安装 + 微信扫码验收（T1/T2/T3/T6/T7/T8/T10/T12 通过；T9 不支持，T4/T5/T11 未压测/未到期）
+- [x] 实测反馈 #92/#93/#94：微信专用 preset `weixin`（默认 `defaultPreset`，禁提问卡片/计划模式并在提示词告知）、`/preset` 支持 info/set/reset 的 **peer 级**切换、294 单测通过

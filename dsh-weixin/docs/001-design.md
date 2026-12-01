@@ -67,7 +67,7 @@ state = { sessionId, presetId, model?, createdAt, lastActiveAt, turns, title }
 ### 4.2 上下文
 
 - 上下文 = dsh session 的 event log（含工具调用、审批、压缩），**不另存**。
-- 系统提示/人格/工具集 = 选定的 agent preset（默认 `standard`，web profile 里已声明，含 bash/fs/web/schedule/goal/subagent 等完整工具；设置页可切换成 `ptc`/`minimal`/`cordis` 或自定义）。
+- 系统提示/人格/工具集 = 选定的 agent preset（默认 `weixin`：本包随插件声明的微信专用 preset，人格前缀带手机通道约束、**不含提问卡片与计划模式**，工具面保留 bash/fs/web/schedule/goal/subagent 等完整执行能力，见 §12.1；可用 `/preset` 逐 peer 切到 `standard`/`ptc`/`minimal`/`cordis` 或自定义）。
   已核实的挂载方式（`packages/preset/agent-preset-registry`，`mount(ctx, id?)`）：
 
   ```js
@@ -150,7 +150,9 @@ ctx.on('session/event', (ev) => {
 | `/stop` | `agent.cancel({kind:'user'})`，回「已停止」 |
 | `/status` | 账号状态、当前 sessionId、preset/model、本回合耗时、上下文占用、窗口剩余时间 |
 | `/model <id>` | 切换当前会话模型（写入下一回合） |
-| `/preset <id>` | 切换人格/工具组合（下一次新建会话生效；当前会话提示 /new） |
+| `/preset` | 查看本会话/本 peer 覆盖/全局默认与可选预设名册 |
+| `/preset <id>` | 只改**本 peer** 的人格/工具组合（下一次新建会话生效；当前会话提示 /new），不动全局默认 |
+| `/preset reset` | 清除本 peer 覆盖，回到全局默认 `defaultPreset`（同样下一次新建生效） |
 | `/notify on\|off` | 本 peer 的回合结束通知开关 |
 | `/approve <code>` / `/deny <code>` | 审批应答（见 003） |
 | `/help` | 命令清单（≤1,500 字） |
@@ -221,7 +223,7 @@ Settings 新增 section `weixin`，六个分组：
 |---|---|---|---|
 | `enabled` | bool | true | 总开关（关=停轮询、工具仍注册但发送直接拒绝） |
 | `workspace` | string | `$DSH_HOME/weixin/workspace` | 微信会话 cwd（决定 fs 与记忆桶） |
-| `defaultPreset` | string | `standard` | 新建会话的 preset；不覆盖已记录值 |
+| `defaultPreset` | string | `weixin` | 新建会话的 preset（默认走微信专用 preset，见 §12.1）；不覆盖已记录值 |
 | `model` | string? | 空=跟随 preset/默认 | 新建会话的模型覆盖 |
 | `streaming.enabled` | bool | true | 流式回复 |
 | `streaming.minIntervalMs` | int | 2500 | 两段之间最小间隔 |
@@ -245,6 +247,22 @@ Settings 新增 section `weixin`，六个分组：
 设置页只编辑这些字段；账号/二维码/解绑走 Remote 操作。
 
 **Seam（#75 实测）**：dsh 的 `settings` 命名空间只投影 `Config` 中标记 `.volatile()` 的字段；未标记的字段不会出现在 `settings.describe`，设置页也无法写入。因此 #68 声明 `Config` 时，上表字段（含嵌套分组内的字段）必须逐个 `.volatile()`；不要把分组对象和它的子字段同时标记 volatile（Cordis 会以「volatile fields require a fixed object path」拒绝启动）。
+
+### 12.1 微信专用 preset（`weixin`，#92）
+
+随插件在 `cordis.patch.yml` 里以 `@deepseek-ai/dsh-agent-preset` 行声明：
+
+| 项 | 值 |
+|---|---|
+| id / name | `weixin` / 微信通道 |
+| order | 5（名册里排在自带 preset 之后） |
+| 人格前缀 | 短句、纯文本；禁 Markdown 表格/多级标题/大代码块；澄清只发**一条纯文本**；危险操作走 `/approve` 审批流；长内容写文件后用 `wechat_send_media` 发 |
+| 不含 | `tool-ask-user`（提问卡片）、`plan-mode`（计划模式）——手机上不可见，见 004 的 #94 |
+| 保留 | bash/pwsh、fs、fs-search、jobs、schedule、skills、goal、todo、compaction、delegation（subagent/workflow）、web（search+fetch）、cordis、present、document、plugin-manager |
+
+设计取舍：微信是「一问一答、纯文本」的窄通道，需要**澄清时只能提问**，因此不挂提问卡片工具，改为在提示词里要求用一条纯文本提问；
+同理不挂计划模式（移动端无法批准计划），需要批准的危险操作统一走审批流 `/approve <code>`。
+preset 只声明能力面，peer 用哪个 preset 由 `defaultPreset` + `/preset` 决定（§4.2）。
 
 ## 11. 与发布/安装的关系
 

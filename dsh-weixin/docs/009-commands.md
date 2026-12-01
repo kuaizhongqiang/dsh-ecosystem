@@ -45,7 +45,9 @@ parseCommand('/wat')                    // { kind:'unknown', name:'wat' }
 | `/new` | `{ kind:'action', action:'session/new' }` | `bridge.rotate(peer, { reason:'manual' })`，再发 `formatNewSessionNotice(result)` |
 | `/stop` | `{ kind:'action', action:'session/stop' }` | `bridge.stop(peer)`，再发 `formatStopReply(stopped)` |
 | `/model <id>` | `{ action:'session/model', model }` | `bridge.setModel(peer, model)`，回 `formatModelReply(model)` |
+| `/preset` | `{ action:'session/preset', mode:'info' }` | 用 `ctx.agentPresets.list()` + `bridge.state(peer)` 组 facts，回 `formatPresetInfo(facts)` |
 | `/preset <id>` | `{ action:'session/preset', presetId }` | `bridge.setPreset(peer, presetId)`，回 `formatPresetReply(presetId)` |
+| `/preset reset` | `{ action:'session/preset', mode:'reset' }` | `bridge.setPreset(peer, '')` 清除 peer 覆盖，回 `formatPresetResetReply(defaultPreset)` |
 | `/notify on\|off` | `{ action:'notify/set', enabled }` | notify 服务持久化（#77），回 `formatNotifyReply(enabled)` |
 | `/approve <code>` | `{ action:'approval/answer', decision:'approve', code }` | approval answerer（#76）应答，fail closed |
 | `/deny <code>` | `{ action:'approval/answer', decision:'deny', code }` | 同上 |
@@ -54,8 +56,11 @@ parseCommand('/wat')                    // { kind:'unknown', name:'wat' }
 - `/status` 的 facts 字段：`peer/sessionId/generation/turns/presetId/model/accountStatus/contextUsage/
   turnElapsedMs/windowRemainingMs`；缺失的显示「未知」。`contextUsage` 接受 0–1 比例或百分数。
 - 文案 helper 统一放在 `commands.mjs`，避免 index 与测试各写一套：`formatNewSessionNotice`、
-  `formatStopReply`、`formatModelReply`、`formatPresetReply`、`formatNotifyReply`、`formatStatus`、
-  `helpText`、`unknownCommandText`。
+  `formatStopReply`、`formatModelReply`、`formatPresetReply`、`formatPresetInfo`、`formatPresetResetReply`、
+  `formatNotifyReply`、`formatStatus`、`helpText`、`unknownCommandText`。
+- `/preset` 三种用法的语义（#93）：**peer 级覆盖**，只写该 peer 的状态，不改全局 `defaultPreset`；
+  `reset` 删除覆盖（`delete state.presetId`）后下一次新建会话回落到全局默认。三种用法都只影响**下一次新建**，
+  当前会话继续用自己在 session log 里记录的 preset（`/new` 才切换）。
 - `/help` 静态文案 ≤1,500 字（单测断言）。
 
 ## 4. 自动换新（001 §4.3）
