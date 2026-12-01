@@ -11,27 +11,38 @@
  * Network access is injected (`deps.fetch`) and tests never touch the network.
  */
 
-import { createDecipheriv, createCipheriv, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, extname, join, resolve } from 'node:path'
 
-export const DEFAULT_MAX_MEDIA_BYTES = 25 * 1024 * 1024
-export const DEFAULT_CDN_BASE_URL = 'https://novac2c.cdn.weixin.qq.com/c2c'
+import {
+  DEFAULT_CDN_BASE_URL,
+  DEFAULT_MAX_MEDIA_BYTES,
+  MediaError,
+  buildDownloadUrl,
+  decryptAesEcb,
+  downloadAndDecrypt,
+  encryptAesEcb,
+  fetchCapped,
+  parseAesKey,
+} from '../protocol/cdn.mjs'
+import { defaultTranscodeVoice } from '../protocol/media.mjs'
 
-/** Errors carry a stable code so the pipeline can degrade by category. */
-export class MediaError extends Error {
-  /**
-   * @param {string} code
-   * @param {string} message
-   * @param {{cause?: unknown}} [options]
-   */
-  constructor(code, message, options = {}) {
-    super(message, options)
-    this.name = 'MediaError'
-    this.code = code
-  }
-}
+// The AES/CDN primitives live in the protocol layer (issue #67); re-export them
+// so existing inbound imports keep working without a second implementation.
+export {
+  DEFAULT_CDN_BASE_URL,
+  DEFAULT_MAX_MEDIA_BYTES,
+  MediaError,
+  buildDownloadUrl,
+  decryptAesEcb,
+  downloadAndDecrypt,
+  encryptAesEcb,
+  fetchCapped,
+  parseAesKey,
+} from '../protocol/cdn.mjs'
+export { defaultTranscodeVoice } from '../protocol/media.mjs'
 
 const MIME_BY_EXTENSION = Object.freeze({
   '.png': 'image/png',
@@ -108,51 +119,6 @@ export function safeBasename(value, fallback = 'attachment') {
   return base
 }
 
-/**
- * Parse the three aes_key encodings seen in the wild:
- *  - 32-char hex string (image_item.aeskey),
- *  - base64(raw 16 bytes),
- *  - base64(32-char hex string)   (file/voice/video media.aes_key).
- */
-export function parseAesKey(value) {
-  const text = String(value ?? '').trim()
-  if (text === '') throw new MediaError('MISSING_AES_KEY', 'media aes key is empty')
-  if (/^[0-9a-fA-F]{32}$/.test(text)) return Buffer.from(text, 'hex')
-
-  const decoded = Buffer.from(text, 'base64')
-  if (decoded.length === 16) return decoded
-  if (decoded.length === 32) {
-    const ascii = decoded.toString('latin1')
-    if (/^[0-9a-fA-F]{32}$/.test(ascii)) return Buffer.from(ascii, 'hex')
-  }
-  throw new MediaError('INVALID_AES_KEY', 'media aes key must decode to 16 bytes')
-}
-
-/** AES-128-ECB decrypt (PKCS7 padding, Node's default). */
-export function decryptAesEcb(ciphertext, key) {
-  if (!Buffer.isBuffer(key) || key.length !== 16) {
-    throw new MediaError('INVALID_AES_KEY', 'AES-128 key must be 16 bytes')
-  }
-  if (!Buffer.isBuffer(ciphertext) || ciphertext.length === 0 || ciphertext.length % 16 !== 0) {
-    throw new MediaError('DECRYPT_FAILED', 'ciphertext length is not a positive multiple of 16')
-  }
-  try {
-    const decipher = createDecipheriv('aes-128-ecb', key, null)
-    return Buffer.concat([decipher.update(ciphertext), decipher.final()])
-  } catch (err) {
-    throw new MediaError('DECRYPT_FAILED', 'AES-128-ECB decryption failed', { cause: err })
-  }
-}
-
-/** AES-128-ECB encrypt (used by fixtures/tests and later by media outbound). */
-export function encryptAesEcb(plaintext, key) {
-  if (!Buffer.isBuffer(key) || key.length !== 16) {
-    throw new MediaError('INVALID_AES_KEY', 'AES-128 key must be 16 bytes')
-  }
-  const cipher = createCipheriv('aes-128-ecb', key, null)
-  return Buffer.concat([cipher.update(plaintext), cipher.final()])
-}
-
 /** UTC date (YYYY-MM-DD) derived from the message timestamp, then `now()`. */
 export function mediaDate(timestamp, now = Date.now) {
   const nowFn = typeof now === 'function' ? now : () => now
@@ -208,189 +174,6 @@ export function detectVideoExtension(buffer) {
     return '.webm'
   }
   return null
-}
-
-/**
- * Build the CDN download URL. `full_url` (server-provided) wins; otherwise
- * fall back to `{cdnBaseUrl}/download?encrypted_query_param=...` (002 §4).
- */
-export function buildDownloadUrl(media, cdnBaseUrl = DEFAULT_CDN_BASE_URL) {
-  const fullUrl = String(media?.fullUrl ?? '').trim()
-  const encryptedQueryParam = String(media?.encryptQueryParam ?? '').trim()
-  let rawUrl
-  if (fullUrl) {
-    rawUrl = fullUrl
-  } else if (encryptedQueryParam) {
-    rawUrl = `${String(cdnBaseUrl).replace(/\/+$/, '')}/download?encrypted_query_param=${encodeURIComponent(
-      encryptedQueryParam,
-    )}`
-  } else {
-    throw new MediaError('MEDIA_MISSING', 'media has neither full_url nor encrypt_query_param')
-  }
-
-  let parsed
-  try {
-    parsed = new URL(rawUrl)
-  } catch (err) {
-    throw new MediaError('MEDIA_DOWNLOAD_FAILED', 'media URL is not a valid URL', { cause: err })
-  }
-  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
-    throw new MediaError('MEDIA_DOWNLOAD_FAILED', `media URL protocol ${parsed.protocol} is not allowed`)
-  }
-  if (parsed.username || parsed.password) {
-    throw new MediaError('MEDIA_DOWNLOAD_FAILED', 'media URL must not carry credentials')
-  }
-  return parsed.href
-}
-
-/**
- * Fetch with a hard byte cap. Checks Content-Length first, then aborts the
- * stream as soon as the accumulated size exceeds `maxBytes`.
- */
-export async function fetchCapped(fetchImpl, url, maxBytes = DEFAULT_MAX_MEDIA_BYTES) {
-  const limit =
-    Number.isFinite(maxBytes) && maxBytes > 0 ? maxBytes : DEFAULT_MAX_MEDIA_BYTES
-  let response
-  try {
-    response = await fetchImpl(url)
-  } catch (err) {
-    throw new MediaError('MEDIA_DOWNLOAD_FAILED', 'media download request failed', { cause: err })
-  }
-
-  if (!response || typeof response.ok !== 'boolean') {
-    throw new MediaError('MEDIA_DOWNLOAD_FAILED', 'media download returned no response')
-  }
-  if (!response.ok) {
-    throw new MediaError('MEDIA_DOWNLOAD_FAILED', `media download returned HTTP ${response.status}`)
-  }
-
-  const contentLength = Number(response.headers?.get?.('content-length'))
-  if (Number.isFinite(contentLength) && contentLength > limit) {
-    throw new MediaError(
-      'MEDIA_TOO_LARGE',
-      `media Content-Length ${contentLength} exceeds limit ${limit}`,
-    )
-  }
-
-  if (!response.body || typeof response.body.getReader !== 'function') {
-    let buffer
-    try {
-      buffer = Buffer.from(await response.arrayBuffer())
-    } catch (err) {
-      throw new MediaError('MEDIA_DOWNLOAD_FAILED', 'media body read failed', { cause: err })
-    }
-    if (buffer.length > limit) {
-      throw new MediaError('MEDIA_TOO_LARGE', `media size ${buffer.length} exceeds limit ${limit}`)
-    }
-    return buffer
-  }
-
-  const reader = response.body.getReader()
-  const chunks = []
-  let total = 0
-  try {
-    for (;;) {
-      const { done, value } = await reader.read()
-      if (done) break
-      const chunk = Buffer.from(value)
-      total += chunk.length
-      if (total > limit) {
-        await reader.cancel().catch(() => {})
-        throw new MediaError('MEDIA_TOO_LARGE', `media exceeds limit ${limit}`)
-      }
-      chunks.push(chunk)
-    }
-  } catch (err) {
-    if (err instanceof MediaError) throw err
-    throw new MediaError('MEDIA_DOWNLOAD_FAILED', 'media body read failed', { cause: err })
-  }
-  return Buffer.concat(chunks)
-}
-
-/**
- * Download and decrypt one media reference. A missing aesKey means the payload
- * is plain (image fallback); callers decide whether that is acceptable.
- *
- * @returns {Promise<{buffer: Buffer, decrypted: boolean}>}
- */
-export async function downloadAndDecrypt({
-  media,
-  aesKey = '',
-  cdnBaseUrl = DEFAULT_CDN_BASE_URL,
-  maxBytes = DEFAULT_MAX_MEDIA_BYTES,
-  fetch: fetchImpl,
-} = {}) {
-  const url = buildDownloadUrl(media, cdnBaseUrl)
-  if (typeof fetchImpl !== 'function') {
-    throw new MediaError('MEDIA_DOWNLOAD_FAILED', 'no fetch implementation available')
-  }
-  const ciphertext = await fetchCapped(fetchImpl, url, maxBytes)
-  if (!aesKey) return { buffer: ciphertext, decrypted: false }
-
-  const key = parseAesKey(aesKey)
-  const plaintext = decryptAesEcb(ciphertext, key)
-  if (plaintext.length > maxBytes) {
-    throw new MediaError('MEDIA_TOO_LARGE', `decrypted media exceeds limit ${maxBytes}`)
-  }
-  return { buffer: plaintext, decrypted: true }
-}
-
-function pcmBytesToWav(pcm, sampleRate) {
-  const pcmBytes = pcm.byteLength
-  const totalSize = 44 + pcmBytes
-  const buffer = Buffer.allocUnsafe(totalSize)
-  let offset = 0
-
-  buffer.write('RIFF', offset)
-  offset += 4
-  buffer.writeUInt32LE(totalSize - 8, offset)
-  offset += 4
-  buffer.write('WAVE', offset)
-  offset += 4
-
-  buffer.write('fmt ', offset)
-  offset += 4
-  buffer.writeUInt32LE(16, offset)
-  offset += 4
-  buffer.writeUInt16LE(1, offset)
-  offset += 2
-  buffer.writeUInt16LE(1, offset)
-  offset += 2
-  buffer.writeUInt32LE(sampleRate, offset)
-  offset += 4
-  buffer.writeUInt32LE(sampleRate * 2, offset)
-  offset += 4
-  buffer.writeUInt16LE(2, offset)
-  offset += 2
-  buffer.writeUInt16LE(16, offset)
-  offset += 2
-
-  buffer.write('data', offset)
-  offset += 4
-  buffer.writeUInt32LE(pcmBytes, offset)
-  offset += 4
-
-  Buffer.from(pcm.buffer, pcm.byteOffset, pcm.byteLength).copy(buffer, offset)
-  return buffer
-}
-
-/**
- * Optional SILK → WAV transcode. `silk-wasm` is an optional runtime
- * dependency: when it is absent or decoding fails we keep the raw SILK file
- * (002 §4: voice out is experimental, inbound still degrades).
- */
-export async function defaultTranscodeVoice(silkBuffer) {
-  try {
-    const module = await import('silk-wasm')
-    const decode = module.decode ?? module.default?.decode
-    if (typeof decode !== 'function') return null
-    const result = await decode(silkBuffer, 24_000)
-    const pcm = result?.data
-    if (!pcm || typeof pcm.byteLength !== 'number' || pcm.byteLength === 0) return null
-    return pcmBytesToWav(pcm, 24_000)
-  } catch {
-    return null
-  }
 }
 
 async function persistAttachment(context) {

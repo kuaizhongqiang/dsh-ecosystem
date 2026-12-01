@@ -7,24 +7,11 @@
  * accepted because the upstream clients have emitted both spellings.
  */
 
-/** proto: WeixinMessage.message_type */
-export const MessageType = Object.freeze({
-  NONE: 0,
-  USER: 1,
-  BOT: 2,
-})
+// Wire constants live in the protocol layer (issue #67); re-export for the
+// existing inbound API.
+import { ItemType, MessageType } from '../protocol/constants.mjs'
 
-/** proto: MessageItem.type */
-export const ItemType = Object.freeze({
-  NONE: 0,
-  TEXT: 1,
-  IMAGE: 2,
-  VOICE: 3,
-  FILE: 4,
-  VIDEO: 5,
-  TOOL_CALL_START: 11,
-  TOOL_CALL_RESULT: 12,
-})
+export { ItemType, MessageType } from '../protocol/constants.mjs'
 
 /** Body placeholder used when an item cannot contribute text. */
 export const ITEM_LABELS = Object.freeze({
