@@ -101,8 +101,35 @@ POST /ilink/bot/sendmessage
 - 我们的产品默认开启（每回合最多显示前 3 个工具，之后合并成一条「仍在执行…」，避免刷屏/限流）。
 - 注意：这属于「进度气泡」，不是流式正文；正文仍用 type 1 文本分段。
 
-- 媒体加密：**AES-128-ECB**，`aesKey` 在 item 里（base64）；CDN 下载后解密；上传前加密，长度按 16 字节补齐。
-- 出站媒体：`POST /ilink/bot/getuploadurl`（`media_type`：1 图片 / 2 视频 / 3 文件）→ 预签名 URL → PUT 加密内容 → `sendmessage` 带 `aes_key` + CDN 引用。
+### 4.2 媒体算法（逐字段核实自官方实现，照做即可）
+
+**出站（本地文件 → 微信）**
+
+1. 读明文：`rawsize = bytes.length`；`rawfilemd5 = md5(明文).hex`；`filesize = ceil(rawsize/16)*16`（AES-ECB 补齐后长度）。
+2. 生成 `filekey = randomBytes(16).hex`（32 字符）；`aeskey = randomBytes(16)`（**hex 字符串** 32 字符，上传时用 hex）。
+3. `POST /ilink/bot/getuploadurl`：`{ filekey, media_type, to_user_id, rawsize, rawfilemd5, filesize, no_need_thumb: true, aeskey: <hex> }`。
+   响应给 `upload_full_url`（优先）或 `upload_param`。
+4. 加密：`AES-128-ECB(aeskey, PKCS7 补齐)`。上传到 CDN 用 **POST**（不是 PUT）：
+   - URL：`upload_full_url`，否则 `${cdnBaseUrl}/upload?encrypted_query_param=${encodeURIComponent(upload_param)}&filekey=${filekey}`
+   - 头：`Content-Type: application/octet-stream`；Body：密文
+   - 成功：HTTP 200 且响应头 **`x-encrypted-param`** 就是下载参数；4xx 立即失败，5xx 最多重试 3 次；错误信息在 `x-error-message`。
+5. `sendmessage` 里组装 item（**`aes_key` 是 base64(hex 字符串)，不是 base64(16 字节原始 key)**，这是最容易错的点）：
+
+   ```js
+   // 图片
+   { type: 2, image_item: { media: { encrypt_query_param, aes_key: Buffer.from(aeskeyHex).toString('base64'), encrypt_type: 1 }, mid_size: filesize } }
+   // 视频
+   { type: 5, video_item: { media: {…同…}, video_size: filesize } }
+   // 文件
+   { type: 4, file_item: { media: {…同…}, file_name: <basename>, len: String(rawsize) } }
+   ```
+
+**入站（微信 → 本地）**
+
+1. item 里有 `media.encrypt_query_param`（下载参数）与 `aes_key`（base64 的 hex 字符串）。
+2. 下载：`${cdnBaseUrl}/download?encrypted_query_param=${encodeURIComponent(param)}`。
+3. 解密：`aes_key = base64decode(item.aes_key)` → 得到 hex 字符串 → `Buffer.from(hex,'hex')` 才是真正的 16 字节 key；`AES-128-ECB` 解密后去 PKCS7 补齐。
+4. 文件名：`file_item.file_name` 只取 basename；未知类型按魔数猜扩展名（png/jpg/gif/webp/mp4/pdf/zip）。
 - 入站媒体体积上限：官方插件默认单文件 25MB、账号缓存 256MB；出站待实测。
 - 语音：入站 silk 可用官方插件自带转码转 wav；**出站 wav→silk 编码未验证**，v1 标实验，失败降级为「文本 + 文件」。
 
