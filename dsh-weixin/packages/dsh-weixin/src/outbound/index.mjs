@@ -19,6 +19,7 @@ export { MAX_TEXT_CHARS, splitText, textLength } from './split.mjs'
 export { DEFAULT_RATE_LIMITS, RateLimiter } from './rate-limit.mjs'
 
 export {
+  UNDELIVERED_REASONS,
   UndeliveredStore,
   createUndeliveredStore,
   defaultUndeliveredFile,

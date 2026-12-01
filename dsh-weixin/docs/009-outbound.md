@@ -165,15 +165,18 @@ limits = {
     "id": "<uuid>", "accountId": "acct-1", "peer": "acct-1:o9cq...@im.wechat",
     "toUserId": "o9cq...@im.wechat", "items": [{ "type": 1, "text_item": { "text": "..." } }],
     "contextToken": "...", "clientId": "...", "runId": "...",
-    "reason": "send-failed|stale-token",
+    "reason": "send-failed|stale-token|window-expired",
     "attempts": 3, "createdAt": 1796000000000, "lastError": { "code": "-2", "message": "..." }
   }
   ```
 
 - 重启后 `createOutboundSender` 自动读取本账号记录并重新入队；成功一条删一条；再次失败保留原记录，
   不重复追加。读取时坏行跳过并告警。恢复时复用记录里的 `clientId`/`contextToken`。
+  **`reason: 'window-expired'` 的记录不自动续发**：它们由 #77 的 `NotifyService` 在用户下次发言后
+  汇总补发并删除（001 §7）；若自动续发会绕过 24h 窗口判定。
 - 多账号默认共用一个文件；每条记录带 `accountId`，各 sender 只恢复自己的记录。删除记录是原子重写，
   因此约定「同一进程同一文件只有一个写者」；如要完全隔离可给每个账号配 `limits.undeliveredFile`。
+  `sender.undeliveredStore` 暴露同一个 `UndeliveredStore` 实例，`NotifyService` 必须复用它而不是另开一个。
 - `sender.on('send-failed', handler)` 载荷：
 
   ```js

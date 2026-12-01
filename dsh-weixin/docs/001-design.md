@@ -169,7 +169,8 @@ ctx.on('session/event', (ev) => {
 
 **24h 窗口**：iLink 允许在用户最后发言后一定时间内主动发（社区口径 24h，需实测）。发送前检查 `lastInboundAt`：
 - 在窗口内 → 直接发。
-- 超窗 → 不重试，写 `undeliverable.jsonl`，设置页「待送达」列表可见；用户下次发言时补发一条汇总（可关）。
+- 超窗 → 不重试，写 `undelivered.jsonl`（`reason: window-expired`，与 #71 同一份队列），设置页「待送达」列表可见；
+  用户下次发言时补发一条汇总（默认开，`notify.summaryOnNextInbound` 可关；汇总成功后从队列移除，避免重复补发）。
 - **禁止**保活脚本/伪造消息绕过窗口（条款禁止）。
 
 **媒体出站**：图片（jpg/png）、文件（≤25MB，实测上限）、视频——必须；语音出站需要 silk 编码，v1 标为实验：先实测 wav→silk 是否可被接受，不行就降级为文本+文件。
@@ -235,8 +236,10 @@ Settings 新增 section `weixin`，六个分组：
 | `security.dailyInbound` / `dailyOutbound` | int | 200 / 200 | 每日上限 |
 | `security.mediaMaxBytes` | int | 26214400 | 出站媒体上限（25MiB） |
 | `security.denyToolPrefixes` | string[] | `[]` | 工具黑名单前缀 |
-| `notify.onTurnEnd` / `onError` | bool | false / true | 回合结束/失败推送 |
-| `notify.quietHours` | string? | 空 | `"23:00-07:00"` 静默 |
+| `notify.onTurnEnd` / `onError` | bool | false / false | 回合结束/失败推送（事件推送默认关；`/notify on\|off` 按 peer 覆盖 onTurnEnd） |
+| `notify.summaryOnNextInbound` | bool | true | 超窗入队后，下次用户发言时补发一条汇总 |
+| `notify.windowMs` | int | 86400000 | 主动推送窗口（社区口径 24h，实测后调整） |
+| `notify.quietHours` | string? | 空 | `"23:00-07:00"` 静默；只静默事件推送，不丢工具/定时任务的显式发送 |
 | `log.level` | string | `info` | 日志级别（始终脱敏） |
 
 设置页只编辑这些字段；账号/二维码/解绑走 Remote 操作。
