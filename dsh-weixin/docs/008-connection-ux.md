@@ -55,6 +55,8 @@ weixin-cli status --json           → 账号/连接/窗口/队列（设置页�
 
 连接/二维码按钮的文案指向「插件 → 微信」页，附一句说明；不要在设置页假装能刷新。
 
+设置页字段的可编辑性来自 Cordis `Config` 的 `.volatile()` 标记：`settings` 只投影 volatile 字段，未标记的字段既不可见也不可写。这是 #68 声明 `Config` 时必须满足的条件，客户端无法绕过。
+
 ## 4. 会话内的兜底
 
 Host 工具 `wechat_login`（model-facing）：返回当前二维码链接与状态（不落盘、不进日志），
