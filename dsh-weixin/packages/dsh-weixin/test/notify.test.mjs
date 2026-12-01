@@ -333,7 +333,11 @@ test('attachBridge summarizes a turn after turn-idle', async (t) => {
   })
   bridge.emit('turn-end', { peer: PEER, sessionId: 's1', runId: 'r1', turn: 1, reason: 'completed' })
   bridge.emit('turn-idle', { peer: PEER, sessionId: 's1', runId: 'r1', turn: 1 })
-  await settle()
+  // Deterministic wait: poll for the queued summary instead of assuming a fixed
+  // number of macrotasks is enough (it occasionally was not).
+  for (let i = 0; i < 200 && api.calls.message.length === 0; i += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 5))
+  }
   assert.equal(api.calls.message.length, 1)
   const notice = api.calls.message[0].body.msg.item_list[0].text_item.text
   assert.match(notice, /回合 #1 完成/)
