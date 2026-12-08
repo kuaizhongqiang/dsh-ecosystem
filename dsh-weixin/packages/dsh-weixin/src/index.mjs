@@ -475,7 +475,11 @@ export class WeixinHost {
     } catch {
       selection = undefined
     }
-    const provider = typeof selection?.provider === 'string' ? selection.provider : ''
+    // `provider` lets a deployment route WeChat turns to another provider route
+    // (for example a free OpenRouter model) without changing the profile default.
+    const provider = cfg.provider !== ''
+      ? cfg.provider
+      : (typeof selection?.provider === 'string' ? selection.provider : '')
     const modelId = cfg.model !== '' ? cfg.model : (typeof selection?.model === 'string' ? selection.model : '')
     if (provider !== '' && modelId !== '') {
       agentOptions = {

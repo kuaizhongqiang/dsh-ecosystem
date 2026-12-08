@@ -229,6 +229,7 @@ Settings 新增 section `weixin`，六个分组：
 | `enabled` | bool | true | 总开关（关=停轮询、工具仍注册但发送直接拒绝） |
 | `workspace` | string | `$DSH_HOME/weixin/workspace` | 微信会话 cwd（决定 fs 与记忆桶） |
 | `defaultPreset` | string | `weixin` | 新建会话的 preset（默认走微信专用 preset，见 §12.1）；不覆盖已记录值 |
+| `provider` | string? | 空=跟随 `agentDefaultModel` | 新建会话的 provider 路由覆盖（如 `openrouter` 走免费模型） |
 | `model` | string? | 空=跟随 preset/默认 | 新建会话的模型覆盖 |
 | `streaming.enabled` | bool | true | 流式回复 |
 | `streaming.minIntervalMs` | int | 2500 | 两段之间最小间隔 |

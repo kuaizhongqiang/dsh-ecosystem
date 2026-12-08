@@ -94,6 +94,7 @@ export const Config = z.object({
   enabled: z.boolean().default(true).volatile(),
   workspace: z.string().default('').volatile(),
   defaultPreset: z.string().default('weixin').volatile(),
+  provider: z.string().default('').volatile(),
   model: z.string().default('').volatile(),
   streaming: streamingSchema,
   flow: flowSchema,
@@ -175,6 +176,7 @@ export function normalizeConfig(raw, options = {}) {
     enabled: bool(source.enabled, true),
     workspace: workspace === '' ? join(dshHome, 'weixin', 'workspace') : workspace,
     defaultPreset: text(source.defaultPreset, 'weixin').trim() || 'weixin',
+    provider: text(source.provider, '').trim(),
     model: text(source.model, '').trim(),
     streaming: {
       enabled: bool(streaming.enabled, true),
