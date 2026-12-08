@@ -7,7 +7,7 @@
   "plugins": {
     "source": {
       "repo": "https://github.com/kuaizhongqiang/dsh-ecosystem.git",
-      "commit": "d57e276c5c0ce622b22ef6e49397a940db278049"
+      "commit": "547e4ad8cf6b5979f304c887d3affc545fe84507"
     },
     "packages": [
       {
@@ -78,6 +78,13 @@
         "dir": "dsh-weixin",
         "sha256": {
           "install.ps1": "17b382228b728a3453127734798191a15873f9b52d6bddf456e73add17fdff99"
+        }
+      },
+      {
+        "id": "dsh-free-api",
+        "dir": "dsh-plugins/plugins/free-api-dsh-plugin",
+        "sha256": {
+          "install.ps1": "5409c418235520d023d62d4a6fef5031edb8b60d7dff65e75394b0ce72742092"
         }
       }
     ]
