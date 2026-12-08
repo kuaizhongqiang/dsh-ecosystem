@@ -1,6 +1,6 @@
 # freeApiPlugin 方案 —— 免费模型 API 的选取、排序与逐 Session 切换
 
-> 状态：设计（2026-12-08，lead 起草）
+> 状态：已实现（2026-12-08，dsh-free-api v0.1；落地与验收记录见 §10）
 > 目标仓：`kuaizhongqiang/dsh-ecosystem` → `dsh-plugins/plugins/free-api-dsh-plugin/`
 > 关联 milestone：`freeApiPlugin v0.1`
 
@@ -103,7 +103,13 @@ agent.model.select({ provider: 'openrouter', model: 'nvidia/nemotron-3-ultra-550
 ```
 
 **必须同时满足的前提**：目标 provider 已在本 profile 的 `llm-pi-ai` 里注册。
-插件启动时自检 `piAiProviders`，缺 `openrouter` 路由就降级为"只读建议"，并提示用户装/配 provider。
+插件启动时自检 `llm.listProviders()`，缺 `openrouter` 路由就降级为"只读建议"，并提示用户装/配 provider。
+
+**第二个前提（实现时实测补）**：该模型还要在 provider 自己的模型目录里（pi-ai catalog 或
+`llm-pi-ai` provider 的 `models` 声明），否则模型切换的上下文压缩会在请求前失败
+（`MODEL_SWITCH_COMPACTION_FAILED`）。`free_api_switch` 会先调 `llm.isModelInCatalog()`
+跳过目录外的模型；显式 `modelId` 目录外则报可读错误。白牌模型（`liquid/lfm-3` 以后几只）
+当前不在 pi-ai 内置目录里，需要在 provider config 里补 `models[].contextWindow/maxTokens`。
 
 **回滚**：切换前把 `agent.model.current()` 的 provider/model 记到插件自己的配置文档里（不入 session 日志），
 `off` 时切回。若原模型也被用户改过，则以"当前选择"为准不覆盖。
@@ -139,8 +145,11 @@ dsh-plugins/plugins/free-api-dsh-plugin/
 
 ## 7. 降级与安全
 
-1. **429 自动降级**：`llm/stream` 监听失败一次 → 按排名取下一个免费模型 → `agent.model.select()` → 重试一次；
-   连续 3 次全失败就 `free_api_off` 并明确告知，绝不停在坏模型上。
+1. **429 自动降级**：`llm/stream` 监听失败一次 → 按排名取下一个免费模型 → `agent.model.select()` →
+   同一请求重试一次；**已经向用户流式输出过内容时不重试**（避免拼接两段回答），把原失败交还。
+   连续 3 次全失败就自动 `free_api_off` 并留下可读原因，绝不停在坏模型上。
+   模型切换压缩在请求前失败（`MODEL_SWITCH_COMPACTION_FAILED`）走 `agent/error` 兜底：
+   切下一只免费模型，让下一次对话继续可用。
 2. **健康门槛**：7 日成功率 < 80% 的模型不进主选，只进备选链。
 3. **绝不动付费**：`neverPaid: true` 时，排名里出现付费模型直接丢弃，不提示、不兜底。
 4. **可回滚**：切换前快照；`free_api_off` 与插件卸载都能还原。
@@ -163,3 +172,35 @@ dsh-plugins/plugins/free-api-dsh-plugin/
 - **探测的 429**：itongxiaojun 的实测是并发 4 时 20 只里 7 只 429；我们要压到并发 2 并接受"探测失败≠不可用"。
 - **OpenCode 免费档**：DSH 插件侧不可用，只能做 Phase 2 的 CLI 桥；本 milestone 不做。
 - **模型 id 参数解析**：白牌模型（particle-1、toolcall）解析不出参数，会长期停在最后一名，需要人工 allowlist 通道。
+
+## 10. 落地与验收（2026-12-08）
+
+**代码**：`dsh-plugins/plugins/free-api-dsh-plugin/`
+（`install.ps1` + `README.md` + `.env.example` + `plugins/free-api/index.js` + 真实目录快照
+`fixtures/openrouter-models-2026-12-08.json`），验证脚本 `dsh-plugins/scripts/verify-free-api.mjs`。
+
+**五项验收（真机 / 真实 OpenRouter，2026-12-08）**
+
+| 步骤 | 结果 |
+|---|---|
+| 免费池 | 真实目录 433 只 → 15 个零价候选 → G0/G2 剔除 `openrouter/free`、`stealth/tinsel-alpha`、两个 `google/lyria-*` → **11 只** |
+| 排名 | nemotron-3-ultra-550b → gemma-4-31b → nemotron-nano-30b → gemma-4-26b → NVIDIA 两只未知参数 → liquid → 白牌，与 §4 表一致 |
+| 切换 | headless live session：`model/selection` 写入 `openrouter/nvidia/nemotron-3-ultra-550b-a55b:free`；下一条 `request/header` 的 `config.provider/model` 同步变化 |
+| 回滚 | `free_api_off` 后下一条 `request/header` 恢复 `deepseek-official/deepseek-flash` |
+| 降级 | 真机 429：rank 2 `google/gemma-4-31b-it:free` 请求失败 → `free-api-events.jsonl` 记 `fallback` 到 `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free` → 下一条 `request/header` 已是 nano；`free_api_switch` 对坏 id 预检跳过（`skipped`），单元测试覆盖连续 3 次自关 |
+| 探测 | 真实探测 2 只（1×200、1×429），请求数 ≤ 预算；429 记为 `ok:false`，200 的 `usage.cost=0` |
+| 账单 | OpenRouter `/credits` 与 `/key`：`usage_daily=0`、`usage_weekly=0`；本轮真实请求 cost 均为 0 |
+| 安装 | pwsh 7 在 Linux 上跑 `install.ps1`：首装、幂等、`-Only` 报错、`-Uninstall`（含设置页 override）与 patch 校验全过 |
+
+`node dsh-plugins/scripts/verify-free-api.mjs`：94 通过 / 0 失败（离线 + 真实 OpenRouter + 安装器）。
+
+**与设计的偏差 / 未完成项**
+
+1. **设置页开关未落地**：本仓插件是 `cordis.patch.yml` 插入的 legacy 行，当前 dsh 0.2.3 的
+   Plugins 页只列官方 bundle；`settings.describe` 已能暴露 `tool-free-api` 的完整表单
+   （字段均为 volatile），但对 patch-inserted 行的写入被 `config-editor` 拒绝
+   （`overridden by a home patch`）。要真正做到「设置页开关」需要一个 `dsh.client` UI bundle，
+   属独立包装/发布工作。**v0.1 的开关仍是 profile patch 的 `config.enabled`（默认 false）**，
+   PR 中如实标注该验收项未过。
+2. **白牌模型需 provider 目录声明**：见 §5 的第二个前提；插件已做预检与可读报错。
+3. **OpenCode 免费档**：沿用 §3 结论，Phase 2 不做。

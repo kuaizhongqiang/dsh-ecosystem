@@ -1,5 +1,33 @@
 # dsh-launcher 生态计划 —— 工作日志
 
+## 2026-12-08 freeApiPlugin v0.1（issue #95–#102）落地
+
+**已完成**：新增 `dsh-plugins/plugins/free-api-dsh-plugin/`（install.ps1 / README / .env.example /
+`plugins/free-api/index.js` / 2026-12-08 真实 OpenRouter 目录快照），5 工具
+`free_api_list/switch/status/probe/off`：
+- 数据层：免费判定（`:free` ∪ 零价）、G0（路由/隐身/黑白名单）/G1（neverPaid）/G2（纯文本+tools+32k/4k）；
+  抓取失败保留旧池标 stale。真实目录 433 → 15 零价 → **11 只**。
+- 排序层：厂商 tier → 量化 → 参数量（解析不出殿后）→ 7 日 uptime/TTFT/tps，稳定排序。
+- 切换层：`ctx.agents.get()` + `agent.model.select()`（不新增 session 事件）；快照原模型到
+  `storages/free-api-state.json`；`off` 精确回滚，用户手动改过不覆盖。provider 目录预检。
+- 探测层：只打免费模型，每轮 ≤8、并发 ≤2、6h 缓存、30 天滚动历史、`reasoning.enabled=false`。
+- 降级层：`llm/stream` 失败（未输出内容时）切下一只重试 1 次；连续 3 次自关并回滚；
+  `agent/error` 兜住模型切换压缩失败。降级日志写 `storages/free-api-events.jsonl`。
+- 验证：`dsh-plugins/scripts/verify-free-api.mjs` **94 通过 / 0 失败**（离线单测 + 真实 OpenRouter
+  拉取/探测 + pwsh 7 安装器幂等/卸载）；headless live session 真机跑通 switch→status→off，
+  `request/header` 确认请求真的打到 `openrouter/nvidia/nemotron-3-ultra-550b-a55b:free` 并回滚；
+  真机 429 降级（gemma → nano）也在 `free-api-events.jsonl` 与 request header 对上。
+
+**未完成 / 卡点**：「设置页开关」当前 dsh 0.2.3 的 Plugins 页只列官方 bundle，patch 插入的 legacy
+行没有客户端配置页；`settings.describe` 可暴露 `tool-free-api` 表单，但 patch-inserted 行的写入被
+config-editor 拒绝（overridden by a home patch）。需要独立 `dsh.client` UI bundle，属后续包装工作；
+v0.1 的开关是 profile patch 的 `config.enabled`（默认 false）。白牌免费模型还需在 `llm-pi-ai`
+provider 的 `models` 里声明，否则切换压缩失败（插件已预检跳过并报可读错误）。
+
+**文件清单**：`dsh-plugins/docs/FREE-API-PLUGIN.md`（§5/§7/§9/§10）、`dsh-plugins/README.md`、
+`dsh-plugins/scripts/verify-free-api.mjs`、`dsh-plugins/plugins/free-api-dsh-plugin/**`。
+
+
 ## 2026-12-01 v0.12.1 发布（dsh-weixin #92/#93/#94 实测反馈）
 
 **发布**：tag `v0.12.1`（发布提交 `3f7253d`，重钉插件源 commit `0c34b97`），CI run `46583922262` 全绿（6 job，含 plugins manifest 校验）。资产：`dsh-launcher.exe`、`dsh-launcher-setup-0.12.1.exe`、`dsh-vscode-0.12.1.vsix`、`dshcli-0.12.1.exe`、`dshcli-0.12.1-linux-x64`（另带无版本号别名）；**没有** dsh 本体/桌面版资产。
