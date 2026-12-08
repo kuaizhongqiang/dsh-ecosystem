@@ -1,5 +1,28 @@
 # dsh-launcher 生态计划 —— 工作日志
 
+## 2026-12-08 已发 v0.13.0（全量）
+
+**发布内容**：首个带 `dsh-free-api` 的全量 tag（tag 指向 `0bad1c9`，插件源 commit 钉 `547e4ad`）。
+清单 11 个包：既有 10 个 + **dsh-free-api**。三方版本 `0.12.1 → 0.13.0` 同步 bump，
+`node scripts/verify-release.mjs`（`TAG=v0.13.0`）本机通过。
+
+**资产**（Release `v0.13.0`，7 件，无 dsh 本体/桌面版）：
+`dsh-launcher.exe`、`dsh-launcher-setup-0.13.0.exe`、`dsh-vscode-0.13.0.vsix`、
+`dshcli-0.13.0.exe` / `dshcli.exe`、`dshcli-0.13.0-linux-x64` / `dshcli-linux-x64`。
+
+**CI**：`Init release` / `Build dsh-launcher` / `Build dsh-vscode (VSIX + Open VSX)` /
+`Build dsh-cli (Linux single-file)` / `Verify plugins manifest` 全绿。
+
+**唯一失败项**：`Build dsh-cli (portable exe + npm)` 的 **npm 发布**步骤 ——
+`npm error E404 PUT https://registry.npmjs.org/@kuaizhongqiang%2fdsh-cli`
+（`The requested resource '@kuaizhongqiang/dsh-cli@0.13.0' could not be found or you do not have permission`）。
+该包在 npm 上存在且最高版本仍是 `0.12.1`（0.11.7→0.12.1 均发布成功过），
+所以不是包名问题，而是 `NPM_TOKEN` 权限/有效期问题；`gh run rerun --failed` 重试同样失败，
+确认非瞬时抖动。Windows exe 与其他资产在失败前已上传，**发布本身有效**。
+
+**待办**：轮换 `NPM_TOKEN`（具备 `@kuaizhongqiang` scope 发布权的 granular/automation token）
+→ `gh secret set NPM_TOKEN -R kuaizhongqiang/dsh-ecosystem` → `gh run rerun <id> --failed` 补发 npm。
+
 ## 2026-12-08 freeApiPlugin v0.1（issue #95–#102）落地
 
 **已完成**：新增 `dsh-plugins/plugins/free-api-dsh-plugin/`（install.ps1 / README / .env.example /
