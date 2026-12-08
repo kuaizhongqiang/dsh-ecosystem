@@ -20,7 +20,8 @@
   install-agent-modes,当前 12 个;旧 7 技能删除
 - 验证:`node scripts/verify-pm2.mjs`(安装/幂等/卸载/迁移)、`verify-pm3.mjs`(launcher 桥接 + 输出契约)、
   `verify-pm4.mjs`(技能集合与清单一致性)、`verify-image.mjs`(图片生成插件)、`verify-continuity.mjs`(63)、
-  `verify-agent-modes.mjs`(阶段模式 preset 断言:重复 id / 禁用行 / 顺序唯一)
+  `verify-agent-modes.mjs`(阶段模式 preset 断言:重复 id / 禁用行 / 顺序唯一)、
+  `verify-free-api.mjs`(免费模型池/四层排序/切换回滚/探测预算/429 降级/安装器 + 真实 OpenRouter)
 - **声明型插件**:`agent-modes` 是集合里第一个**不提供工具**的包 —— 它的载荷是 preset 声明
   (`presets/cordis.patch.yml`),安装动作是把这份 YAML 片段合并进 profile 的 `cordis.patch.yml`
   而不是复制插件目录;详见该包 README 与 PLUGIN-SPEC §4 的适配说明
@@ -51,6 +52,18 @@
   这两个**有 shell 的模式**各自挂载 —— 无 shell 的模式不得持有编辑器代码执行通道
   (`mcp__unity__execute_code` 能在 Unity Editor 里跑任意 C#,比 pwsh 更强)。
 
+## 第 10 包:dsh-free-api(2026-12-08,freeApiPlugin v0.1)
+
+- **域**:**免费模型路由** —— 不变量是「会话的模型选择可以随免费模型的可得性而变,且永远能回到
+  用户本来的选择」。准入三问皆否,但既有各层都不是模型路由域,按 PLUGIN-SPEC §2 域独立例外立包。
+- **v0.1 服务** `free-api`:`free_api_list/switch/status/probe/off` 五工具。OpenRouter 免费池
+  (G0–G2 准入)→ 四层字典序(厂商→量化→参数量→7 日实测)→ `ctx.agents.get()` + `agent.model.select()`
+  逐 session 切换 → 429 自动降级/连续 3 次自关 → `off` 精确回滚。默认 `enabled: false`。
+- **成本边界**:探测只打免费模型,每轮 ≤8 请求、并发 ≤2、6h 缓存;`neverPaid` 默认 true。
+- **已知限制**:当前 dsh 的 Plugins 页不列 patch 插入的 legacy 行,「设置页开关」需客户端 UI bundle
+  (见包 README 与方案 §10);白牌免费模型需在 `llm-pi-ai` provider 目录里声明。
+- 方案:`docs/FREE-API-PLUGIN.md`;验证:`node scripts/verify-free-api.mjs`。
+
 ## 目录结构
 
 ```
@@ -61,6 +74,7 @@ dsh-plugins/
 │   ├── dsh-launcher-dsh-plugin/ launcher 桥接（重启/状态/连接/CLI 安装）
 │   ├── dsh-image-dsh-plugin/    图片生成（Seedream 5.0；文生图/图生图/组图）
 │   ├── dsh-continuity-dsh-plugin/ 任务连续性域（handoff：交接文档 + 新会话续跑 + goal clone）
+│   ├── free-api-dsh-plugin/    免费模型路由（freeApiPlugin v0.1：逐 session 切换/回滚/探测/降级）
 │   ├── credentials-dsh-plugin/
 │   ├── stock-dsh-plugin/
 │   ├── unity-mcp-dsh-plugin/
@@ -124,6 +138,7 @@ dsh-plugins/
 | [agent-memory](plugins/agent-memory-dsh-plugin/README.md) | 长期记忆接入（**native 原生插件为默认**，`--mode mcp` 可回退 MCP）：11 工具（`recall_memory`/`store_memory`/`search_memories` + `code_*` 8 个代码图谱工具）+ **进程内自动入库**（`turn/end` 直提 L0，无需守护/子进程）；引擎为第三方上游（TencentDB Agent Memory） | 团队身份三元组 + `USER_KEY`（本机自托管引擎） | `install-memory` |
 | [agent-memory-admin](plugins/agent-memory-admin/README.md) | 记忆运维控制台（8 工具：盘点/检索/编辑/任务/提示词/健康）；团队级作用域需 `TDAI_ADMIN_KEY`；独立 native 插件，手工装入 profile | 本机引擎 admin key | — |
 | [dsh-continuity](plugins/dsh-continuity-dsh-plugin/README.md) | **任务连续性域**（第 8 包）：`/handoff` 命令 + `handoff_start` 工具——确定性交接文档 → 同 workspace 新开会话 → 克隆 goal（轮次归零）→ 播种首条消息并自动开跑；plan mode（计划未批准）时拒绝 | 无（只用 dsh 自身 session/goal/plan 投影） | `install-continuity` |
+| [dsh-free-api](plugins/free-api-dsh-plugin/README.md) | **免费模型路由**（v0.1）：`free_api_list/switch/status/probe/off`——OpenRouter 免费池 G0–G2 准入 → 四层字典序 → 逐 session 切换/精确回滚 → 429 降级/连续 3 次自关；默认关闭，`neverPaid` 默认 true，探测每轮 ≤8/并发 ≤2 | `OPENROUTER_API_KEY` + `llm-pi-ai` 的 `openrouter` 路由 | 暂无（手工 `install.ps1`） |
 | [agent-modes](plugins/agent-modes-dsh-plugin/README.md) | 6 个开发阶段模式的 **preset 声明包**（不提供任何工具）：需求 / 文档 / 设计·美化 / 实现 / 测试反馈 / 交付·仓库。按阶段裁工具面 —— 两个模式无写能力、测试反馈「能跑不能改」；一律不挂 `tool-goal`/`tool-ralph`，做完就停，阶段推进只能由人换模式。**Unity MCP 只挂给 `impl` / `verify`**（无 shell 的模式不得持有编辑器代码执行通道） | 无 | `install-agent-modes` |
 
 > 单工具旧包（`audio-read` / `audio-speak` / `video-read` / `document-read` /
