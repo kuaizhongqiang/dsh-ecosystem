@@ -21,6 +21,39 @@ export function cliExecutable() {
 
 const PACKAGE_NAME = '@kuaizhongqiang/dsh-harmony'
 
+/**
+ * Hosts whose pairing links the runtime may offer to the page.
+ *
+ * `ctx.cliAccounts` validates every offered URL against the registration's
+ * `authorizationHosts`; leaving it out made the runtime read `.some` of
+ * `undefined` and abort the pairing the moment the CLI printed `QR_URL`
+ * (issue #119). Explicit hosts win; otherwise the public URL's host is used.
+ * @param {unknown} hosts
+ * @param {string} [baseUrl]
+ * @returns {string[]}
+ */
+export function resolveAuthorizationHosts(hosts, baseUrl) {
+  const explicit = Array.isArray(hosts) ? hosts : []
+  const normalized = explicit
+    .filter((host) => typeof host === 'string')
+    .map((host) => host.trim().toLowerCase())
+    .map((host) => {
+      try {
+        return new URL(/^[a-z]+:\/\//i.test(host) ? host : `https://${host}`).hostname
+      } catch {
+        return ''
+      }
+    })
+    .filter((host) => host !== '')
+  if (normalized.length > 0) return [...new Set(normalized)]
+  try {
+    const host = new URL(String(baseUrl ?? '')).hostname
+    return host === '' ? [] : [host]
+  } catch {
+    return []
+  }
+}
+
 const dictionaries = {
   en: {
     title: 'HarmonyOS device',
@@ -149,6 +182,7 @@ export function registerCliAccount(ctx, options = {}) {
     account: accountView(options.initialAccount),
     check: 'check',
     cancellable: ['authorizing'],
+    authorizationHosts: resolveAuthorizationHosts(options.authorizationHosts, options.baseUrl),
     dictionaries,
     operations(text) {
       return OPERATIONS.map((operation) => ({

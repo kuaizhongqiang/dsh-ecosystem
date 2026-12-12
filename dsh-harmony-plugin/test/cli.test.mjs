@@ -201,3 +201,14 @@ test('a launch-token.json file supplies both the token and the base url', async 
     await home.cleanup()
   }
 })
+
+test('resolveAuthorizationHosts derives the public host and honours explicit hosts', async () => {
+  const { resolveAuthorizationHosts } = await import('../src/cli.mjs')
+  assert.deepEqual(resolveAuthorizationHosts(undefined, 'https://dsh.example.test'), ['dsh.example.test'])
+  assert.deepEqual(resolveAuthorizationHosts([], 'https://dsh.example.test:8443'), ['dsh.example.test'])
+  assert.deepEqual(
+    resolveAuthorizationHosts(['Example.TEST', 'https://other.test/x'], 'https://ignored.test'),
+    ['example.test', 'other.test'],
+  )
+  assert.deepEqual(resolveAuthorizationHosts([], ''), [])
+})

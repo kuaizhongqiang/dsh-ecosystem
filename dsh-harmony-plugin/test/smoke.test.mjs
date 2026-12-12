@@ -74,6 +74,9 @@ test('apply registers both tools, the connector card and the pre-step listener',
     assert.equal(accounts.length, 1)
     assert.equal(accounts[0].name, 'harmony')
     assert.deepEqual(accounts[0].cli.program, 'harmony-cli')
+    // The runtime validates every offered pairing link against these hosts; an
+    // absent list made `offer()` throw and aborted the scan (issue #119).
+    assert.ok(Array.isArray(accounts[0].authorizationHosts))
     assert.equal(events.length, 1)
     assert.equal(events[0].event, 'agent/pre-step')
     assert.equal(typeof events[0].listener, 'function')
