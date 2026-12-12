@@ -17,12 +17,22 @@ test('bundle contract: name, version, inject, Config, apply', () => {
 })
 
 test('config has a persistent single binding and no expiry knobs', () => {
-  assert.equal(Config.enabled, true)
-  assert.equal(Config.singleActiveBinding, true)
-  assert.equal(Config.allowRebindOnScan, true)
-  assert.equal('pairingTtlMs' in Config, false)
-  assert.equal('pairingWaitMs' in Config, false)
-  assert.equal('refreshMs' in Config, false)
+  const defaults = Config({})
+  assert.equal(defaults.enabled, true)
+  assert.equal(defaults.singleActiveBinding, true)
+  assert.equal(defaults.allowRebindOnScan, true)
+  assert.equal('pairingTtlMs' in defaults, false)
+  assert.equal('pairingWaitMs' in defaults, false)
+  assert.equal('refreshMs' in defaults, false)
+})
+
+test('Config is a Standard Schema so cordis can validate the row (issue #114)', () => {
+  assert.equal(typeof Config?.['~standard']?.validate, 'function')
+  const result = Config['~standard'].validate({ publicUrl: 'https://example.test' })
+  assert.equal(result.issues, undefined)
+  assert.equal(result.value.publicUrl, 'https://example.test')
+  assert.equal(result.value.enabled, true)
+  assert.equal(typeof result.value.cliWaitMs, 'number')
 })
 
 test('package metadata registers the bundle and the harmony-cli bin', () => {
