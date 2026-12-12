@@ -24,6 +24,21 @@ import { registerHarmonyTools } from './src/tools.mjs'
 
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'))
 
+/**
+ * Public root advertised by the launcher-compatible `$DSH_HOME/launch-token.json`.
+ * @param {string} dshHome
+ * @returns {string} the root without query/fragment, or '' when the file is absent or malformed.
+ */
+function readLaunchTokenUrl(dshHome) {
+  try {
+    const raw = JSON.parse(readFileSync(new URL('launch-token.json', `file://${dshHome.replace(/\/$/, '')}/`), 'utf8'))
+    const url = new URL(String(raw?.url))
+    return `${url.protocol}//${url.host}`
+  } catch {
+    return ''
+  }
+}
+
 export const version = pkg.version
 export const name = 'harmony'
 export const inject = ['tools', 'cliAccounts']
@@ -79,6 +94,13 @@ export function apply(ctx, config) {
   if (ctx === null || typeof ctx !== 'object') return disposeAll
 
   const service = createHarmonyService({ dshHome: config?.dshHome, config })
+
+  // `publicUrl` may be unset; the launcher-compatible `launch-token.json` already carries the
+  // public root, and the CLI falls back to it. Use the same source here so the Plugins page can
+  // validate (and therefore show) the pairing link without extra configuration (issue #119).
+  const advertisedUrl = service.config.publicUrl !== ''
+    ? service.config.publicUrl
+    : readLaunchTokenUrl(service.dshHome)
   const { log, pairing, status } = service
 
   if (ctx.tools && typeof ctx.tools.register === 'function') {
@@ -110,7 +132,8 @@ export function apply(ctx, config) {
       try {
         const handle = registerCliAccount(ctx, {
           status,
-          baseUrl: service.config.publicUrl,
+          baseUrl: advertisedUrl,
+          authorizationHosts: service.config.authorizationHosts,
           waitMs: service.config.cliWaitMs,
           log,
         })

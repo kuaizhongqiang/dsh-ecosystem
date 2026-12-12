@@ -23,6 +23,8 @@ export const Config = z.object({
   publicUrl: z.string().default(''),
   /** How long the connector card waits for a scan before returning. */
   cliWaitMs: z.number().default(10 * 60 * 1000),
+  /** Hosts a pairing link may point at; empty means "derive from `publicUrl`". */
+  authorizationHosts: z.array(z.string()).default([]),
   /** Override the harness home; empty means `$DSH_HOME`. */
   dshHome: z.string().default(''),
 })
