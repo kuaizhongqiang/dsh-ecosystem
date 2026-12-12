@@ -218,6 +218,27 @@ https://<dsh-public-host>/?token=<dsh-launch-token>
 - 二维码不写设备账号、模型 key、真实密钥或业务数据；完整 QR URL 不进 issue/日志。
 - 同一二维码重复扫码且绑定未变时，App 直接进入已连接态；已被另一台设备覆盖时提示重新扫码。
 
+### 4.2.1 配对码（无摄像头路径）
+
+dsh 的连接器卡片**不渲染二维码**：`@deepseek-ai/dsh-client-ui-connector-account` 对任何连接器都只把
+`operation.authorizationUrl` 用 `window.open` 打开（微信能"出码"是因为它的 URL 本身就是微信托管的二维码图片）。
+本仓插件不能给 dsh 注册 web 路由（§3.4.4），也没有地方托管二维码图片，因此增加**可读配对码**作为等价入口：
+
+- **形状**：`XXXX-XXXX`，字母表 `ABCDEFGHJKLMNPQRSTUVWXYZ23456789`（去掉 `0/O/1/I` 等易混字符），大小写不敏感。
+- **生成**：每次 `harmony-cli pair` 生成新槽位时一并生成，随 `pair-state.json`（0600）保存；`status` 变为 `bound` 后不再出现在任何视图里。
+- **展示**：插件页「鸿蒙」卡片在 `connecting` 阶段用 `display.notes` 显示「配对码：`XXXX-XXXX`」和完整配对链接；`harmony_status` 工具同样返回 `pairCode`。
+- **校验**：App 的绑定控制消息可以用配对码代替 `slotId`：
+
+  ```text
+  DSH_HARMONY_BIND_V1
+  {"code":"K7QM-3ZPA","devicePubKey":"<base64url>","nonce":"<base64url>","name":"可选设备名"}
+  ```
+
+  插件用 `timingSafeEqual` 比对当前槽位的码；不匹配返回 `CODE_MISMATCH`，槽位状态不变。
+- **与二维码的关系**：两者指向同一个槽位，任选其一即可；配对码不含 launch token，不能单独换取 cookie——
+  App 仍按 §5.2 用自己的凭据完成 `token→cookie`，配对码只回答"绑定到哪个槽位"。
+- **不做**：不设过期、不做刷新、不做撤销；下一次 `pair` 生成新码即覆盖旧码（与槽位语义一致）。
+
 ### 4.3 状态机
 
 | 状态 | 含义 | 处理 |

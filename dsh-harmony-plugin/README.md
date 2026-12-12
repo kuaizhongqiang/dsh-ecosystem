@@ -74,7 +74,18 @@ node dsh-harmony-plugin/bin/harmony-cli.mjs status --json
 node dsh-harmony-plugin/bin/harmony-cli.mjs devices --json
 ```
 
-`pair` 先打印 `QR_URL <url>`（connector 卡片据此展示二维码），默认等待扫码 10 分钟；配对槽位本身**不过期**。
+`pair` 先打印 `QR_URL <url>`，再打印 `PAIR_CODE <XXXX-XXXX>`（可读配对码，见设计 §4.2.1），
+默认等待扫码 10 分钟；配对槽位本身**不过期**。
+
+dsh 的插件页连接器卡片**不画二维码**（只把链接用 `window.open` 打开），所以卡片在等待阶段用
+`display.notes` 显示**配对码**与**整条配对链接**——把其中任意一个交给鸿蒙 App 即可绑定：
+
+```powershell
+# 用配对码完成绑定（回退路径，无需扫码）
+node bin/harmony-cli.mjs bind --json --code K7QM-3ZPA   --device-pubkey <base64url> --nonce <base64url> --name "nova 14 活力版"
+```
+
+`status --json` 在 `waiting` 阶段会带上 `pairCode`；绑定完成后不再返回该字段。
 输出只含 `slotIdPrefix` / `deviceKeyPrefix` / `sessionId`，不含 cookie 与完整 QR。
 
 ## 边界

@@ -25,6 +25,7 @@ const STATUS_OUTPUT = Object.freeze({
     'devicePubKeyPrefix',
     'name',
     'sessionId',
+    'pairCode',
     'updatedAt',
   ],
   properties: {
@@ -94,7 +95,12 @@ function defineTool({ name, description, parameters, output, execute, render }) 
 
 function renderStatus(value) {
   if (!value.enabled) return 'Harmony 插件已关闭。'
-  if (!value.bound) return `Harmony 未绑定设备（状态：${value.status}）。请在「插件 → 鸿蒙」扫码配对。`
+  if (!value.bound) {
+    const code = typeof value.pairCode === 'string' && value.pairCode !== ''
+      ? `当前配对码：${value.pairCode}`
+      : '还没有配对码：在「插件 → 鸿蒙」点「扫码绑定」生成一个。'
+    return `Harmony 未绑定设备（状态：${value.status}）。\n${code}\n把配对码或整条配对链接交给鸿蒙 App 即可完成绑定。`
+  }
   return [
     `已绑定设备：${value.name === '' ? '未命名' : value.name}`,
     `槽位：${value.slotIdPrefix}…`,
@@ -141,6 +147,7 @@ export function createHarmonyTools(runtime) {
           devicePubKeyPrefix: String(view.devicePubKeyPrefix ?? ''),
           name: String(view.name ?? ''),
           sessionId: String(view.sessionId ?? ''),
+          pairCode: String(view.pairCode ?? ''),
           updatedAt: Number.isFinite(view.updatedAt) ? view.updatedAt : null,
           ...(typeof view.replacedDeviceKeyPrefix === 'string' && view.replacedDeviceKeyPrefix !== ''
             ? { replacedDeviceKeyPrefix: view.replacedDeviceKeyPrefix }
