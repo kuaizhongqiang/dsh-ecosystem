@@ -59,6 +59,8 @@ dsh-ecosystem/                  # 单一权威 git(全部代码 + 历史)
 ├── dsh-cli/                    # L1.5 入口层(终端 CLI + 本机工具服务:给别的 agent 调 dsh;见 docs/dsh-cli-*.md)
 ├── dsh-plugins/                # L3 插件合集(默认清单 + install-* 技能)
 ├── dsh-weixin/                 # L3.5 微信 IM 套件(iLink 通道/会话桥/工具/审批/通知/设置页;bundle 安装)
+├── dsh-harmony-app/            # L6 鸿蒙 ArkTS 壳(配对/会话/聊天;HAP,直连远程 dsh)
+├── dsh-harmony-plugin/         # L6 远程 dsh 侧配对插件(单槽位绑定 + harmony_* 状态工具)
 ├── dsh-vscode/                 # L4 VSCode 扩展
 ├── agent-memory/               # L5 记忆层(协议桥源码 + TBP v1;记忆引擎为第三方上游;OpenClaw 已停支持)
 └── deepseek-harness/           # ← 唯一 git 子模块(官方只读,按需 --init;桌面版 apps/desktop 在此)
@@ -74,6 +76,7 @@ dsh-ecosystem/                  # 单一权威 git(全部代码 + 历史)
 | [agent-memory](agent-memory/) | L5 记忆层(协议桥 + TBP v1: MCP 桥/HTTP 桥/autostore) | kuaizhongqiang/TencentAgentMemoryBridge | `4080826` | 0.3.0 / mcp-bridge 0.5.0 |
 | [dsh-vscode](dsh-vscode/) | L4 扩展(Open VSX + 优雅升级) | kuaizhongqiang/dsh-vscode | 随伞仓 | 0.11.8 |
 | [dsh-weixin](dsh-weixin/README.md) | L3.5 微信 IM 套件(单人单聊:iLink 通道/会话桥/工具/审批/通知/设置页) | 伞仓内目录 `dsh-weixin/` | `2026-12-01` | 0.1.0 |
+| [dsh-harmony](docs/modules/dsh-harmony.md) | L6 广域网连接(鸿蒙 App 直连远程 dsh + 配对插件;HAP 随 Release 发布) | 伞仓内目录 `dsh-harmony-app/` + `dsh-harmony-plugin/` | `2026-12-12` | 0.1.0 |
 | [desktop](docs/modules/dsh-desktop.md) | L4 桌面客户端(**已归上游;本仓不发布/不镜像**) | deepseek-ai/deepseek-harness `apps/desktop` | 随子模块 | 0.1.7-rc.2 |
 | deepseek-harness | L2 本体(官方只读) | deepseek-ai/deepseek-harness | 子模块 `477b4f42` | — |
 

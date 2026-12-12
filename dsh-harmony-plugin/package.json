@@ -1,0 +1,42 @@
+{
+  "name": "@kuaizhongqiang/dsh-harmony",
+  "version": "0.1.0",
+  "description": "DSH bundle for pairing and managing HarmonyOS clients that connect directly over WAN",
+  "license": "MIT",
+  "author": "kuaizhongqiang",
+  "type": "module",
+  "main": "./index.mjs",
+  "files": [
+    "index.mjs",
+    "src",
+    "bin",
+    "cordis.patch.yml",
+    "README.md"
+  ],
+  "bin": {
+    "harmony-cli": "./bin/harmony-cli.mjs"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "engines": {
+    "node": ">=22",
+    "dsh": "^0.2.3-alpha.3"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "^4.0.5-alpha.1",
+    "@deepseek-ai/dsh-cli-account": "^0.2.3-alpha.3",
+    "@deepseek-ai/dsh-tools": "^0.2.3-alpha.3"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/cordis": { "optional": true },
+    "@deepseek-ai/dsh-cli-account": { "optional": true },
+    "@deepseek-ai/dsh-tools": { "optional": true }
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "manifestVersion": 1
+  }
+}

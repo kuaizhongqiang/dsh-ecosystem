@@ -1,5 +1,130 @@
 # dsh-launcher 生态计划 —— 工作日志
 
+## 2026-12-12 鸿蒙直连壳实施（M11 / #104–#109）
+
+**已完成（P1 绑定 MVP / P3 生命周期与构建 / P4 发布接入）**
+
+- 里程碑 `M11 — HarmonyOS 直连壳`（milestone #8）+ issues：#109 EPIC、#104 P0 Spike、#105 P1 绑定、
+  #106 P2 会话、#107 P3 生命周期、#108 P4 发布。
+- `dsh-harmony-plugin/`（从骨架到实现）：
+  - `src/paths.mjs`（$DSH_HOME/harmony 0700 + 原子写 0600）、`src/log.mjs`（token/cookie/QR 片段脱敏）、
+    `src/devices.mjs`（`pair-state.json` / `binding.json` / `state.json`，单槽位 + 前缀视图）、
+    `src/pairing.mjs`（QR v3：query 带 dsh 启动凭据、fragment 带 `slotId`/`pluginPubKey`；无 TTL；
+    幂等、换绑记录、脏槽位不污染、nonce 重放拒绝）、`src/binding.mjs`（`DSH_HARMONY_BIND_V1` 解析 +
+    `agent/pre-step` 监听返回 `{ kind:'reject' }`）、`src/tools.mjs`（`harmony_status` / `harmony_devices`）、
+    `src/cli.mjs`（`cliAccounts` 卡片：check/connect，无 disconnect，符合「换绑即唯一失效」）。
+  - `bin/harmony-cli.mjs`（`pair` / `status` / `devices` / `bind`；token 解析顺序 `--token` →
+    `DSH_LAUNCH_TOKEN` → `launch-token.json`；`QR_URL` 行供 connector `control.offer`）+ `bin/harmony-cli.cmd`。
+  - `install.ps1` + `install/install.mjs`（幂等：备份 profile、写 dependency 与 `dsh.profile.bundles`、
+    pnpm→npm、**不重启 dsh**）。
+  - `test/*.test.mjs`：**53 项离线单测全过**（`npm test`）。
+- `dsh-harmony-app/`（从占位到实现）：`transport/`（contracts / pairing / urls / auth / rpc / mux /
+  reconnect / device）、`storage/`（Asset Store Kit 存 cookie 与设备私钥；preferences 存非密绑定）、
+  `pages/`（Index 路由 / PairPage 配对 / SessionListPage / ChatPage / SettingsPage）、`util/redact.ets`。
+  `hvigorw assembleHap` **BUILD SUCCESSFUL**，产物
+  `dsh-harmony-app/build/default/outputs/default/entry-default-unsigned.hap`（0.28 MB，未签名）。
+- 发布接入：`dsh-launcher/ecosystem.json` 增加 `dsh-harmony`（`dir=dsh-harmony-plugin`，
+  钉 `sha256.install.ps1` 与 `commit`）；根 `.github/workflows/release.yml` 增加 `harmony-hap` job
+  （默认跳过，需仓库变量 `HARMONY_HAP_BUILD=true` + 带 DevEco SDK 的 runner；断言 `versionName` = tag）；
+  `docs/RELEASING.md` 矩阵/勾选同步；新增 `docs/modules/dsh-harmony.md` + 索引入口；根 `README.md` 组件行。
+- 文档：设计稿头部状态改为「P1/P3/P4 已实现，P0/P2 待联调」；§3.4.5 第 7 项写入实施结论
+  （OpenHarmony SDK 26 无 Scan Kit → 整链接粘贴回退已实现）。
+
+**质量门**
+
+```powershell
+cd dsh-harmony-plugin; npm test                       # 53 passed
+# HAP（需要 DevEco SDK 26 + java）
+& 'D:\Harmony\DevEco Studio\tools\hvigor\bin\hvigorw.bat' --mode module -p product=default -p buildMode=debug assembleHap --no-daemon
+node scripts/verify-release.mjs                       # 清单 sha + 三方版本一致
+```
+
+**技术备忘**
+
+- HAP 命令行构建必须把 DevEco 自带 JBR 放到 PATH（否则 `PackageHap` 报 `spawn java ENOENT`）；
+  未配 `signingConfigs` 时产出 unsigned HAP（警告，不阻断）。
+- 本机 SDK 无 Huawei Scan Kit / barcode API：端内扫码拿不到 fragment，配对入口用整链接粘贴。
+- `@ohos.net.http` 用 `maxRedirects: 0` 才能观察到 303；cookie 从 `response.cookies` 读取（真机复核项）。
+- 插件侧 `nonce` 是 App 生成的一次性值（插件只记 `sha256` 防重放）；绑定负载额外带 `deviceId`
+  （`deviceKey = sha256(slotId + deviceId)`）。
+
+**下一步（待协作方）**
+
+- P0 真机：#104（303/Set-Cookie、WSS 握手 Cookie、close code、Host/Origin）。
+- P2 联调：#106（`session/follow` item 帧形状、断线重放）；控制消息在真实 profile 的 pre-step 路由。
+- P4 收尾：维护者配 HAP 签名 secrets、开 `HARMONY_HAP_BUILD`、下一次全量 tag 统一 bump 三方版本。
+
+## 2026-12-12 HARMONY-DIRECT-DESIGN 审查意见（新开文档）
+
+**已完成**：对 `docs/HARMONY-DIRECT-DESIGN.md`（第三轮稿）做完整审查，新增 [`docs/HARMONY-DIRECT-DESIGN-REVIEW.md`](HARMONY-DIRECT-DESIGN-REVIEW.md)。逐行核对 `deepseek-harness` 18 处引用（均无结论性错误），交叉核对已落地的两个组件骨架、根级 DevEco 工程元数据、根 `.gitignore`、`ecosystem.json`、WORKLOG。
+
+**审查结论**：方案方向正确、事实基线扎实；分级 P0（2）/ P1（3）/ P2（3）：
+- P0-1 插件发布接入缺安装器（`install.ps1` + `install/install.mjs`），`ecosystem.json` 钉不上 sha256，会阻塞 P4；
+- P0-2 §0 状态声明「只改文档与调研」与实际已做的工程骨架初始化矛盾；
+- P1-1 绑定确认链路未闭环、P1-2 设备身份三件套定义不清、P1-3 「二维码不过期」与 launch token TTL 边界未交代；
+- P2：两 README 轮次不一致、§12 `.gitignore` 表述 `*.hap|hsp|har` 非法、§3.4 若干引用行号偏移（结论均正确）。
+
+**文件清单**：`docs/HARMONY-DIRECT-DESIGN-REVIEW.md`（新增）。
+
+## 2026-12-12 HarmonyOS 直连 dsh 方案稿（第三轮审查中）
+
+**已完成**：新增方案 [`docs/HARMONY-DIRECT-DESIGN.md`](HARMONY-DIRECT-DESIGN.md)，明确
+`dsh-harmony-app/`（鸿蒙 ArkTS 壳）与 `dsh-harmony-plugin/`（远程 dsh 侧配对/状态插件）的职责边界：
+App 通过公网 `HTTPS + WSS` 直连 dsh 自带 `/api` 与 `/api/remote.mux`，不经过 iLink/微信 MCP/第三方中转；
+插件只复用 `cliAccounts`/`tools`/事件 seam，不自建 HTTP/WS 路由、不改 `deepseek-harness`。
+
+**新增子模块调研（方案 §3.4，只读）**：dsh 官方 WAN 形态是具体 IP 监听 + 反代持域名/TLS + `--public-url` 仅广告 + `--trusted-host` 放行 authority，wildcard 监听被拒。根路径 `GET /?token=` 返回 303 + `Set-Cookie`，签发 v1 cookie（authority hash 命名、host-only、默认 30 天、HTTPS 加 `Secure`），签名 secret 持久化，可跨 dsh 重启复用；`/connect?token=` 的 v2 cookie 绑定短命 Peer，本方案不采用。`/api/remote.mux` 升级只认请求头、不支持 query token，必须显式带 cookie，Host/Origin 过信任围栏，server 2s Ping、2 次无活动断开、只接受文本帧。`ctx.connection`/`ctx.webServer` 是 core 服务，插件不能自定义认证；配对与认证在 App 侧完成。域名/TLS/反代/`trusted-host` 属于 dsh 部署侧，用户已确认有域名广域网，不再作为待答问题。
+
+**审查决议（已并入方案）**：
+1. 配对改为**持久单槽位**：扫码后一直有效，直到下一次 App 扫码覆盖；没有临时登录、过期、刷新、独立 revoke。
+2. 真机截图确认 DevEco 选中 `nova 14 活力版 / 7.0.0(26.0.0)`；当前命令环境没有 `hdc`/`adb`，完整 UDID 只留 IDE，仓库/issue 只写型号与系统版本。
+3. 建链固定扫码，不再询问其他登录端点；不做专用提示词 / preset。
+4. HAP 与插件都**要发布**，按全量 tag 接入伞仓 Release；签名材料走 secrets。
+5. 远程 dsh agent 现在可测；§10 已给出可直接执行的 runbook、协同响应格式、issue 模板与派发提示词。
+
+**方案要点**：扫码 UX 保留 connector account + CLI `QR_URL` + 本地安全存储 + 会话映射 + 退避重连；
+QR v3 的 query 带 dsh 原生启动凭据用于 token→cookie 引导（不是本项目临时登录态），fragment 带 `slotId` + 插件公钥；
+扫码后 App 持久使用 v1 cookie，单槽位绑定写在 `$DSH_HOME/harmony/binding.json`，下一次扫码覆盖旧设备；
+会话消息走 `session/*` RPC 与 mux stream。域名/TLS/反代/`trusted-host` 由 dsh 部署侧解决。
+
+**初始化**：仅在新子路径建立骨架与 MIT LICENSE：
+- `dsh-harmony-app/`：`README.md` / `.gitignore` / `oh-package.json5` / `Index.ets` / `transport/contracts.ets`
+  （声明 RPC/Mux/Pairing 类型契约；完整 Stage 资源按 DevEco SDK 补齐）。
+- `dsh-harmony-plugin/`：`README.md` / `.gitignore` / `package.json` / `cordis.patch.yml` / `index.mjs` /
+  `bin/harmony-cli.mjs` / `src/config.mjs` / `test/smoke.test.mjs`（可加载但尚未注册真实工具/账号）。
+
+**测试协同**：方案 §10 给出远程 dsh agent 的可执行 runbook、阶段任务、脱敏输出字段、`requestId/status/evidence/redacted`
+响应格式、伞仓 issue 标题前缀 `[harmony][<阶段>]`、正文模板与可直接派发的任务提示词；绑定覆盖即失效，不做独立 revoke。
+新增 §10.7「用户执行说明」：列明现在不需要用户做什么、DevEco 保持选中真机、后续 P0–P4 每步用户做什么/怎么做/只回传什么。
+
+**工程初始化与依赖修正（用户允许后新增/修正）**：为让 IDE 识别工程，在伞仓根新增 DevEco 工程元数据
+`oh-package.json5` / `build-profile.json5` / `hvigorfile.ts` / `hvigor/hvigor-config.json5` / `code-linter.json5` / `AppScope/**`；
+`build-profile.json5` 的 `modules[0].srcPath` 指向 `./dsh-harmony-app`，业务逻辑仍在指定子路径。
+首次手写配置的 `modelVersion 5.0.0` 与 `@ohos/hvigor*` devDependencies 有误（npm registry 无该包）；
+按 DevEco Studio 26 的 `devecocli create --api-level 26` 参考工程修正为 `modelVersion 26.0.0`，
+构建依赖交给 `hvigor/hvigor-config.json5`，`oh-package.json5` 的 devDependencies 改为
+`@ohos/hypium@1.0.25` 与 `@ohos/hamock@1.0.0`。补齐模块 `build-profile.json5`、`obfuscation-rules.txt`、
+标准分层图标与启动图标。根 `.gitignore` 增加 `node_modules` / `oh_modules` / `build` / `.hvigor` / `.cxx` /
+`.preview` / `*.hap` / `*.hsp` / `*.har` / `*.p12` / `*.cer` / `*.p7b` / `*.keystore` / `.idea` / `.appanalyzer` / `.cache` / `local.properties` 忽略规则。
+
+**依赖拉取**：本机工具位于 `D:\Harmony\DevEco Studio\tools`（`ohpm`、`hvigorw`、`hdc`），未加入 PATH，按全路径调用。
+已执行 `ohpm install --all`：生成 `oh-package-lock.json5`（锁定 `@ohos/hamock@1.0.0`、`@ohos/hypium@1.0.25`
+及其 integrity/resolved URL），依赖落到 `oh_modules/`（已忽略）。`devecocli check arkts` 对 3 个 ArkTS 占位文件检查通过（No errors found in 3 file(s)）。
+
+**验证**：上一轮插件骨架 `npm test` 为 3 pass / 0 fail；本轮未重跑插件代码门。未执行 HAP 构建与真机运行（需要签名配置），
+未跑 `verify-release.mjs`（未做版本 bump/清单变更）。
+
+**第四轮修订（按 `docs/HARMONY-DIRECT-DESIGN-REVIEW.md`）**：方案标题改为第四轮修订稿，并修正 §0 状态声明（本轮含工程骨架初始化与依赖拉取）。
+P0-1：在 §6.2 / §8.2 / §9 P4 补上插件 `install.ps1` + `install/install.mjs`，明确 `dsh-launcher/ecosystem.json` 需要 `sha256.install.ps1`，
+安装器语义参考 `dsh-weixin`（备份、幂等、写 dependencies/bundles、pnpm→npm、不重启）。P1：新增 §4.3.1 绑定确认协议（控制消息标记、
+载荷、识别、校验、状态迁移、幂等与失败处理）与 §4.3.2 密钥/身份模型（`slotId`/`pluginPubKey`/`deviceId`/`devicePubKey`/`deviceKey`/cookie 边界）；
+§4.2/§4.3 明确二维码不过期以 dsh launch token 未失效为前提，401 必须重新出码。
+P2/其它：统一插件 README 轮次；修正 §12 gitignore 竖线写法；校正 5 处子模块引用行号；把「扫码 SDK 能否返回带 `#fragment` 的完整 URL」列为 P0 spike 首要验证项，
+并把 `session/*` 方法名核对列为 P2 实施前执行项。
+
+**本轮范围**：只做文档、调研、工程初始化与依赖拉取；未实现业务逻辑，未改 CI、清单、三方版本或 `deepseek-harness` 子模块。
+**剩余执行项**：等待方案再次审查/明确业务开工范围后实现 ArkTS 与插件逻辑、安装器；发布前配置 HAP 签名 secrets；真机 API 风险按方案 §3.4.5 验证。
+
 ## 2026-12-08 已发 v0.13.0（全量）
 
 **发布内容**：首个带 `dsh-free-api` 的全量 tag（tag 指向 `0bad1c9`，插件源 commit 钉 `547e4ad`）。

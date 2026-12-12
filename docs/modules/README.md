@@ -17,6 +17,7 @@
 | [desktop](dsh-desktop.md) | **上游**(`deepseek-harness/apps/desktop`)+ 伞仓镜像产物 | L4 周边(Electron 桌面客户端,**已归上游**) | `—` | 随上游(与 dsh 同号) | [→](dsh-desktop.md) |
 | [agent-memory](agent-memory.md) | 伞仓内目录 + L3 插件包 | L5 记忆层(桥 + 接入器;引擎为第三方上游) | `4080826` | 0.3.0 | [→](agent-memory.md) |
 | [dsh-cli](dsh-cli.md) | 伞仓内目录 | L1.5 入口层(终端 CLI + 本机工具服务:给别的 agent 调 dsh) | `0.11.0` | v0.11.0 首发 | [→](dsh-cli.md) |
+| [dsh-harmony](dsh-harmony.md) | 伞仓内目录(两目录) | L6 广域网连接(鸿蒙 App 直连远程 dsh + 配对插件) | 伞仓内 `dsh-harmony-app/` + `dsh-harmony-plugin/` | 0.1.0 | [→](dsh-harmony.md) |
 | [deepseek-harness](deepseek-harness.md) | **git 子模块** | L2 核心(dsh 本体,官方只读;含上游桌面版 `apps/desktop`) | `477b4f42`(dsh-v0.1.7-rc.2) | — | [→](deepseek-harness.md) |
 
 > 生态分层:见 [ECOSYSTEM-PLAN.md](../ECOSYSTEM-PLAN.md) §1(L0–L6)与 §3(决策 D1–D8)。

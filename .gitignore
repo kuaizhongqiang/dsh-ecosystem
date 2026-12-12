@@ -1,2 +1,32 @@
-# 伞仓已收敛为 monorepo(2026-09-04):5 个组件目录是伞仓 git 的普通目录,不再忽略。
+# 伞仓已收敛为 monorepo(2026-09-04):组件目录是伞仓 git 的普通目录,不再忽略。
 # 各组件自带 .gitignore 管理内部忽略;deepseek-harness 为唯一子模块,同样不在此忽略。
+
+# HarmonyOS / DevEco 工程生成物（工程元数据在根，业务模块在 dsh-harmony-app/）
+/node_modules/
+/oh_modules/
+**/oh_modules
+/.hvigor/
+**/.hvigor
+/.cxx/
+/.clangd
+/.clang-format
+/.clang-tidy
+**/build
+/AppScope/oh_modules/
+/dsh-harmony-app/.preview/
+**/.test
+*.hap
+*.hsp
+*.har
+
+# 本地签名材料（永不入仓）
+*.p12
+*.cer
+*.p7b
+*.keystore
+
+# IDE / 工具本地配置
+/.idea/
+/.appanalyzer/
+/.cache/
+/local.properties

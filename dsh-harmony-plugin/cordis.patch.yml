@@ -1,0 +1,5 @@
+# HarmonyOS client support bundle.
+# No dedicated preset: the mobile shell uses the normal agent configuration.
+- insert:
+    - id: harmony
+      name: '@kuaizhongqiang/dsh-harmony'

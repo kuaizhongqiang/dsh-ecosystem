@@ -1,0 +1,10 @@
+{
+  "name": "dshharmonyapp",
+  "version": "0.1.0",
+  "description": "HarmonyOS shell module for a remote dsh instance over WAN",
+  "main": "",
+  "author": "kuaizhongqiang",
+  "license": "MIT",
+  "dependencies": {},
+  "devDependencies": {}
+}

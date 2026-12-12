@@ -51,6 +51,12 @@ launcher / dsh-cli(Windows + Linux)/ vscode 并行产出并上传资产到该 Re
 vscode 在 `secrets.OVSX_PAT` 存在时同步发布 Open VSX;dsh-cli 在 `secrets.NPM_TOKEN` 存在时发布 npm;
 plugins job 跑清单一致性校验(`node scripts/verify-release.mjs`)。
 
+**鸿蒙 HAP job(`harmony-hap`)** 默认跳过:GitHub 托管 runner 没有 HarmonyOS SDK。启用方式(仓库变量,
+不是 secrets):`HARMONY_HAP_BUILD=true`、`HARMONY_HAP_RUNNER`(self-hosted 标签)、`HARMONY_SDK_HOME`、
+`HARMONY_HVIGOR`(hvigorw.bat 绝对路径)、`HARMONY_JAVA_HOME`(DevEco 自带 JBR)。job 会先断言
+`AppScope/app.json5` 的 `versionName` 与 tag 一致,再构建并上传未签名 HAP;签名证书/信任链作为仓库
+secrets 由维护者后续注入,不进仓、不写 tag/notes。
+
 ## 不发布 dsh 本体与桌面版
 
 **结论**:伞仓 release 只放自有组件。**dsh 本体(deepseek-harness)与上游桌面版(`@deepseek-ai/dsh-desktop`)不在本仓发布、不镜像、不重打包**。
@@ -62,7 +68,7 @@ plugins job 跑清单一致性校验(`node scripts/verify-release.mjs`)。
 ## 发布后
 
 - [ ] Releases 页可见全部资产(launcher exe/setup、dshcli exe/Linux 单文件、vscode vsix);
-      确认**没有** dsh 本体/桌面版资产
+      确认**没有** dsh 本体/桌面版资产;若开了 `HARMONY_HAP_BUILD`,确认 `dsh-harmony-*-unsigned.hap` 在列
 - [ ] Open VSX 页面出现新版本(若配了 OVSX_PAT)
 - [ ] 在 docs/WORKLOG.md 记「已发 vX.Y.Z」
 - [ ] **长期观察**:Open VSX / npm 的发布历史(有无撤包、重发、dist-tag 漂移)
@@ -82,6 +88,7 @@ plugins job 跑清单一致性校验(`node scripts/verify-release.mjs`)。
 | dsh-cli | `dshcli.exe` + `dshcli-linux-x64`(各带版本化副本) | 伞仓 Release 资产 + npm `@kuaizhongqiang/dsh-cli`(NPM_TOKEN) | tag v* |
 | dsh-vscode | VSIX | 伞仓 Release 资产 + **Open VSX**(OVSX_PAT) | tag v* |
 | dsh-plugins | 无独立产物(校验 + release notes) | 随 launcher 清单发布 | tag v* |
+| dsh-harmony | 插件(清单 sha/commit)+ HAP(`dsh-harmony-vX.Y.Z-unsigned.hap`,签名由维护者 secrets 后续补齐) | 伞仓 Release 资产 | tag v*(HAP 需仓库变量 `HARMONY_HAP_BUILD=true` 且 runner 有 DevEco SDK) |
 | deepseek-harness | 官方上游,不发布 | 子模块 bump(见 .AGENT.md) | 手动 |
 
 ## 不做什么

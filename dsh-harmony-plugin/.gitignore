@@ -1,0 +1,9 @@
+/node_modules
+*.log
+
+# D2 red line: never commit runtime credentials
+.credentials.yaml
+launch-token.json
+connections.json
+sessions/
+storages/

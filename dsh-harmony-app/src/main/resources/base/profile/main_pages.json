@@ -1,0 +1,9 @@
+{
+  "src": [
+    "pages/Index",
+    "pages/PairPage",
+    "pages/SessionListPage",
+    "pages/ChatPage",
+    "pages/SettingsPage"
+  ]
+}

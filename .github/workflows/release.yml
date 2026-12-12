@@ -278,6 +278,63 @@ jobs:
             echo "OVSX_PAT not set — skip Open VSX publish"
           fi
 
+  # 鸿蒙 HAP（dsh-harmony-app）。GitHub 托管 runner 没有 HarmonyOS SDK，因此本 job 默认跳过，
+  # 只有仓库变量 HARMONY_HAP_BUILD=true 且 runner 上装了 DevEco Studio 时才执行：
+  #   vars.HARMONY_HAP_BUILD  = 'true' 打开
+  #   vars.HARMONY_HAP_RUNNER = self-hosted runner 标签（缺省 windows-latest）
+  #   vars.HARMONY_SDK_HOME   = SDK 目录（如 D:\Harmony\DevEco Studio\sdk → 作为 DEVECO_SDK_HOME）
+  #   vars.HARMONY_HVIGOR     = hvigorw.bat 绝对路径
+  #   vars.HARMONY_JAVA_HOME  = DevEco 自带 JBR（PackageHap 需要 java）
+  # 签名材料走仓库 secrets（不在本文件里出现任何证书内容）；未配置签名时产出并上传未签名 HAP。
+  harmony-hap:
+    name: Build dsh-harmony HAP
+    needs: init
+    if: vars.HARMONY_HAP_BUILD == 'true'
+    runs-on: ${{ vars.HARMONY_HAP_RUNNER || 'windows-latest' }}
+    env:
+      DEVECO_SDK_HOME: ${{ vars.HARMONY_SDK_HOME }}
+      HARMONY_HVIGOR: ${{ vars.HARMONY_HVIGOR }}
+      HARMONY_JAVA_HOME: ${{ vars.HARMONY_JAVA_HOME }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Assert HAP version matches tag
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}".TrimStart('v')
+          $raw = Get-Content AppScope/app.json5 -Raw
+          if ($raw -notmatch '"versionName"\s*:\s*"([^"]+)"') { throw "AppScope/app.json5 缺少 versionName" }
+          $version = $Matches[1]
+          if ($version -ne $tag) { throw "HAP versionName $version != tag $tag（先 bump 再打 tag）" }
+          Write-Host "version ok: $version"
+      - name: Build unsigned HAP
+        shell: pwsh
+        run: |
+          if (-not $env:DEVECO_SDK_HOME -or -not (Test-Path $env:DEVECO_SDK_HOME)) {
+            throw "DEVECO_SDK_HOME 无效（设置仓库变量 HARMONY_SDK_HOME 指向 HarmonyOS SDK）"
+          }
+          if (-not $env:HARMONY_HVIGOR -or -not (Test-Path $env:HARMONY_HVIGOR)) {
+            throw "HARMONY_HVIGOR 无效（指向 hvigorw.bat）"
+          }
+          if ($env:HARMONY_JAVA_HOME) {
+            $env:PATH = (Join-Path $env:HARMONY_JAVA_HOME 'bin') + ';' + $env:PATH
+          }
+          if (-not (Get-Command java -ErrorAction SilentlyContinue)) {
+            throw "java 不可用：PackageHap 会报 spawn java ENOENT（设置 HARMONY_JAVA_HOME）"
+          }
+          & $env:HARMONY_HVIGOR --mode module -p product=default -p buildMode=debug assembleHap --no-daemon
+          if ($LASTEXITCODE -ne 0) { throw "assembleHap exit $LASTEXITCODE" }
+          $hap = Get-ChildItem -Recurse -Filter *.hap dsh-harmony-app/build | Select-Object -First 1
+          if (-not $hap) { throw "未找到 HAP 产物" }
+          $tag = "${{ github.ref_name }}"
+          $target = Join-Path (Get-Location) "dsh-harmony-$tag-unsigned.hap"
+          Copy-Item $hap.FullName $target
+          Get-Item $target | Select-Object Name, Length
+      - name: Publish HAP asset to release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dsh-harmony-*-unsigned.hap
+          fail_on_unmatched_files: true
+
   plugins:
     name: Verify plugins manifest
     needs: init

@@ -1,0 +1,21 @@
+# HarmonyOS build outputs
+/node_modules
+/oh_modules
+/build
+/.cxx
+**/build
+/.idea
+*.hap
+*.hsp
+*.har
+
+# Local signing / credentials (D2 red line)
+*.p12
+*.cer
+*.p7b
+*.keystore
+.credentials.yaml
+launch-token.json
+connections.json
+sessions/
+*.log
