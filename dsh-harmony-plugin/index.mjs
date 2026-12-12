@@ -13,7 +13,7 @@
 
 import { readFileSync } from 'node:fs'
 
-import createConfig from './src/config.mjs'
+import createConfig, { Config as harmonyConfigSchema } from './src/config.mjs'
 import { createBindingListener } from './src/binding.mjs'
 import { registerCliAccount } from './src/cli.mjs'
 import { createDeviceStore } from './src/devices.mjs'
@@ -27,7 +27,8 @@ const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 
 export const version = pkg.version
 export const name = 'harmony'
 export const inject = ['tools', 'cliAccounts']
-export const Config = createConfig()
+/** Cordis Config schema (Standard Schema; issue #114). `createConfig()` owns the plain defaults. */
+export const Config = harmonyConfigSchema
 
 /**
  * Build the runtime pieces without touching a Cordis context. Tests and the
@@ -37,7 +38,7 @@ export const Config = createConfig()
  * @param {object} [options.config]
  */
 export function createHarmonyService(options = {}) {
-  const config = { ...Config, ...(options.config ?? {}) }
+  const config = { ...createConfig(), ...(options.config ?? {}) }
   const dshHome = resolveDshHome(options.dshHome ?? config.dshHome)
   const log = createLogger({ dshHome, level: config.logLevel })
   const store = createDeviceStore({ dshHome, log })
