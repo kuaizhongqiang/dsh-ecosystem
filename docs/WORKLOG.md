@@ -1,5 +1,16 @@
 # dsh-launcher 生态计划 —— 工作日志
 
+## 2026-12-12 鸿蒙 App 配对契约（配对码版，交付 App 侧）
+
+新增 `docs/HARMONY-APP-PAIRING-CONTRACT.md`：把 App 侧要接的东西写死成一份契约——
+
+- 两个输入各管一件事：**配对码**（绑定到哪个槽位）+ **launch token**（换 cookie）；
+- `token→cookie`：`GET /?token=` → 303 + `Set-Cookie`，属性实测（HttpOnly / SameSite=Strict / Path=/ / 30 天 / host-only / **无 Secure**）；
+- `/api` 调用形态：`{"type":"client-request","rpcId":…,"method":…,"payload":{"args":{…}}}`，`session/list` 的 args 里还要 `_request`；Host/Origin 不匹配 403、无 cookie 401；
+- 绑定控制消息两种负载：`{"code":…}` 或 `{"slotId":…}`（二选一），附 5 个错误码与各自处置；
+- WSS 契约：`/api/remote.mux` 只认 Cookie、只收文本帧（二进制 → 1003）、`$events` open 帧、**409 已不存在**；
+- 超时/重试建议（RTT 1.3–13.2s、首连重试 ≥2 次）与脱敏红线。
+
 ## 2026-12-12 鸿蒙配对改为「可读配对码」（#120）
 
 **背景**：dsh 的连接器卡片不渲染二维码——`@deepseek-ai/dsh-client-ui-connector-account` 对任何连接器都只把
