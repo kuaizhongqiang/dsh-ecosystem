@@ -74,6 +74,9 @@ const dictionaries = {
     connectFailed: 'Pairing did not finish. Generate a new QR code and scan again.',
     connectedNote: 'The agent can also read this state with harmony_status.',
     rebindNote: 'Scanning again replaces this device; the old device fails on its next request.',
+    pairCodeLabel: 'Pairing code:',
+    pairLinkLabel: 'Pairing link:',
+    pairLinkHint: 'Type the code into the app, or paste the whole link — either one binds this device.',
   },
   zh: {
     title: '鸿蒙设备',
@@ -93,6 +96,9 @@ const dictionaries = {
     connectFailed: '配对未完成；请重新生成二维码后再扫。',
     connectedNote: '会话里也可以让 agent 用 harmony_status 查看连接状态。',
     rebindNote: '再次扫码会覆盖当前设备；旧设备下一次请求即失效。',
+    pairCodeLabel: '配对码：',
+    pairLinkLabel: '配对链接：',
+    pairLinkHint: '把配对码输入 App，或整条链接粘贴进去，两种方式都能完成绑定。',
   },
 }
 
@@ -103,7 +109,7 @@ const OPERATIONS = Object.freeze([
 
 function accountView(view) {
   if (view === null || view === undefined) {
-    return { state: 'unchecked', label: '', slotIdPrefix: '', needsRescan: false }
+    return { state: 'unchecked', label: '', slotIdPrefix: '', pairCode: '', needsRescan: false }
   }
   if (view.bound === true) {
     return {
@@ -112,10 +118,19 @@ function accountView(view) {
       slotIdPrefix: view.slotIdPrefix ?? '',
       deviceKeyPrefix: view.deviceKeyPrefix ?? '',
       sessionId: view.sessionId ?? '',
+      pairCode: '',
       needsRescan: false,
     }
   }
-  return { state: 'out', label: '', slotIdPrefix: view.slotIdPrefix ?? '', needsRescan: false }
+  return {
+    state: 'out',
+    label: '',
+    slotIdPrefix: view.slotIdPrefix ?? '',
+    // Shown while the slot waits for its first device: the App can be bound with this code
+    // instead of a scanned QR fragment (design §4.2.1).
+    pairCode: typeof view.pairCode === 'string' ? view.pairCode : '',
+    needsRescan: false,
+  }
 }
 
 function parseJsonOutput(stdout) {
@@ -139,6 +154,13 @@ function parseJsonOutput(stdout) {
  * @param {string} line
  * @returns {string|null}
  */
+export function extractPairCode(line) {
+  const text = typeof line === 'string' ? line.trim() : ''
+  if (!text.startsWith('PAIR_CODE ')) return null
+  const candidate = text.slice('PAIR_CODE '.length).trim().toUpperCase()
+  return /^[A-Z2-9]{4}-[A-Z2-9]{4}$/.test(candidate) ? candidate : null
+}
+
 export function extractQrUrl(line) {
   const text = typeof line === 'string' ? line.trim() : ''
   if (text === '') return null
@@ -222,6 +244,8 @@ export function registerCliAccount(ctx, options = {}) {
           onLine(_stream, line) {
             const url = extractQrUrl(line)
             if (url) control.offer(url)
+            const code = extractPairCode(line)
+            if (code) control.publish({ ...accountView({}), pairCode: code })
           },
         })
         if (result.exitCode !== 0) {
@@ -282,6 +306,18 @@ export function registerCliAccount(ctx, options = {}) {
       if (account.state === 'in') {
         notes.push({ text: text('connectedNote') })
         notes.push({ text: text('rebindNote') })
+      }
+      // The no-camera path: show the readable code (and the full pairing string) while the
+      // operation waits, so the phone can be bound without scanning anything (design §4.2.1).
+      if (phase === 'connecting') {
+        if (typeof account.pairCode === 'string' && account.pairCode !== '') {
+          notes.push({ text: `${text('pairCodeLabel')} ${account.pairCode}` })
+        }
+        const authorizationUrl = view?.operation?.authorizationUrl
+        if (typeof authorizationUrl === 'string' && authorizationUrl !== '') {
+          notes.push({ text: `${text('pairLinkLabel')} ${authorizationUrl}` })
+          notes.push({ text: text('pairLinkHint') })
+        }
       }
 
       const display = { phase, status, buttons, notes }

@@ -17,6 +17,7 @@ import {
   generateKeyPairSync,
   randomBytes,
   randomUUID,
+  timingSafeEqual,
 } from 'node:crypto'
 
 import { PAIR_STATUS, deviceKeyOf } from './devices.mjs'
@@ -39,7 +40,45 @@ export const PAIR_ERROR = Object.freeze({
   NONCE_REPLAYED: 'NONCE_REPLAYED',
   INVALID_DEVICE_KEY: 'INVALID_DEVICE_KEY',
   INVALID_MESSAGE: 'INVALID_MESSAGE',
+  CODE_MISMATCH: 'CODE_MISMATCH',
 })
+
+/** Unambiguous alphabet: no 0/O/1/I, so a code read aloud or copied by hand survives. */
+const PAIR_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+
+/** Readable pairing-code shape: two groups of four, e.g. `K7QM-3ZPA`. */
+export const PAIR_CODE_PATTERN = /^[A-Z2-9]{4}-[A-Z2-9]{4}$/
+
+/**
+ * Mint one readable pairing code.
+ *
+ * The code is the no-camera path: the Plugins page shows it and the App sends it back in
+ * the binding control message instead of reading a QR fragment (design §4.2.1).
+ * @returns {string} `XXXX-XXXX`
+ */
+export function mintPairCode() {
+  const pick = () => {
+    const bytes = randomBytes(8)
+    let out = ''
+    for (let i = 0; i < 8; i += 1) out += PAIR_CODE_ALPHABET[bytes[i] % PAIR_CODE_ALPHABET.length]
+    return out
+  }
+  const raw = pick()
+  return `${raw.slice(0, 4)}-${raw.slice(4)}`
+}
+
+/**
+ * Compare two pairing codes without leaking the length or the position of a mismatch.
+ * @param {unknown} actual
+ * @param {unknown} expected
+ * @returns {boolean}
+ */
+export function pairCodeMatches(actual, expected) {
+  if (typeof actual !== 'string' || typeof expected !== 'string' || expected === '') return false
+  const a = Buffer.from(actual.trim().toUpperCase(), 'utf8')
+  const b = Buffer.from(expected, 'utf8')
+  return a.byteLength === b.byteLength && timingSafeEqual(a, b)
+}
 
 const BASE64URL_RE = /^[A-Za-z0-9_-]+$/
 
@@ -202,6 +241,7 @@ export function createPairingService(options) {
     }
 
     const slotId = randomUUID()
+    const pairCode = mintPairCode()
     const { publicKey: pluginPubKey } = generatePluginKeyPair()
     const createdAt = now()
     const name = typeof input.name === 'string' ? input.name.slice(0, 80) : ''
@@ -214,6 +254,7 @@ export function createPairingService(options) {
     await store.savePairState({
       version: 3,
       slotId,
+      pairCode,
       pluginPubKey,
       usedNonces: [],
       status: PAIR_STATUS.WAITING,
@@ -234,6 +275,7 @@ export function createPairingService(options) {
       ok: true,
       status: PAIR_STATUS.WAITING,
       slotId,
+      pairCode,
       slotIdPrefix: prefixOf(slotId),
       pluginPubKeyPrefix: prefixOf(pluginPubKey, 12),
       name,
@@ -257,6 +299,9 @@ export function createPairingService(options) {
       return { ok: false, code: PAIR_ERROR.INVALID_MESSAGE }
     }
     const slotId = typeof payload.slotId === 'string' ? payload.slotId : ''
+    // The no-camera path: the App may claim the slot with the readable code instead of the
+    // slot id it would have read from a QR fragment (design §4.2.1).
+    const code = typeof payload.code === 'string' ? payload.code : ''
     const devicePubKey = typeof payload.devicePubKey === 'string' ? payload.devicePubKey : ''
     const nonce = typeof payload.nonce === 'string' ? payload.nonce : ''
     const deviceId =
@@ -276,7 +321,14 @@ export function createPairingService(options) {
     if (pairState === null || pairState.slotId === '') {
       return { ok: false, code: PAIR_ERROR.NO_ACTIVE_SLOT }
     }
-    if (slotId === '' || slotId !== pairState.slotId) {
+    if (code !== '') {
+      if (!pairCodeMatches(code, pairState.pairCode)) {
+        log('warn', 'harmony bind rejected: pairing code mismatch', {
+          activeSlotIdPrefix: prefixOf(pairState.slotId),
+        })
+        return { ok: false, code: PAIR_ERROR.CODE_MISMATCH }
+      }
+    } else if (slotId === '' || slotId !== pairState.slotId) {
       // A stale QR from another deployment must not poison the live slot.
       log('warn', 'harmony bind rejected: slot mismatch', {
         slotIdPrefix: prefixOf(slotId),

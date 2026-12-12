@@ -1,5 +1,21 @@
 # dsh-launcher 生态计划 —— 工作日志
 
+## 2026-12-12 鸿蒙配对改为「可读配对码」（#120）
+
+**背景**：dsh 的连接器卡片不渲染二维码——`@deepseek-ai/dsh-client-ui-connector-account` 对任何连接器都只把
+`operation.authorizationUrl` 用 `window.open` 打开。微信能"出码"是因为它的 URL 本身就是微信托管的二维码图片；
+鸿蒙的 URL 是配对链接本身，打开只会进 dsh。插件不能注册 web 路由，也无处托管二维码图片。
+
+**改法**：插件生成**可读配对码** `XXXX-XXXX`（去除 0/O/1/I 的字母表），作为无摄像头路径：
+
+- `src/pairing.mjs`：`mintPairCode()` / `pairCodeMatches()`（timingSafeEqual）；`pair-state.json` 新增 `pairCode`（0600，仅 `waiting` 期间保留，绑定后清除）；`confirm()` 接受 `{ code }` 代替 `slotId`，不匹配返回 `CODE_MISMATCH`。
+- `bin/harmony-cli.mjs`：`pair` 额外打印 `PAIR_CODE <code>`，JSON 增加 `pairCode`；`bind` 支持 `--code` 简写。
+- `src/cli.mjs`：卡片在 `connecting` 阶段通过 `display.notes` 显示「配对码：…」与整条配对链接；`onLine` 解析 `PAIR_CODE` 后 `control.publish` 出去。
+- `src/tools.mjs`：`harmony_status` 返回 `pairCode`，文案改为「把配对码或整条配对链接交给 App」。
+- 文档：设计稿新增 §4.2.1（配对码形状/生成/展示/校验/与二维码关系/不做 TTL 与撤销）、README 补用法。
+
+**测试**：`node --test test/*.test.mjs` → **57 passed / 0 failed**（新增：码形状与易混字符、大小写/trim、错误码 `CODE_MISMATCH`、`waiting` 时 status 带码且绑定后消失）。
+
 ## 2026-12-12 鸿蒙直连壳 P0 服务端侧自测（#104，测试侧，不改实现）
 
 **范围**：不依赖 HarmonyOS 真机的部分（真机与 App 传输层仍待 App 侧）。

@@ -78,6 +78,11 @@ export function createDeviceStore(options = {}) {
     return {
       version: PAIR_STATE_VERSION,
       slotId: typeof raw.slotId === 'string' ? raw.slotId : '',
+      // Readable pairing code for the no-camera path (design §4.2.1); cleared when the slot
+      // stops waiting so a bound slot never carries a usable code.
+      ...(typeof raw.pairCode === 'string' && raw.pairCode !== '' && status === PAIR_STATUS.WAITING
+        ? { pairCode: raw.pairCode }
+        : {}),
       pluginPubKey: typeof raw.pluginPubKey === 'string' ? raw.pluginPubKey : '',
       usedNonces: Array.isArray(raw.usedNonces)
         ? raw.usedNonces.filter((entry) => typeof entry === 'string').slice(-20)
@@ -168,6 +173,11 @@ export function createDeviceStore(options = {}) {
     return {
       bound: binding !== null && binding.status === PAIR_STATUS.BOUND,
       status: pairState?.status ?? PAIR_STATUS.WAITING,
+      // The readable pairing code is meant to be shown (Plugins page / CLI) while the slot
+      // waits for its first device; it stops being part of the view once bound (design §4.2.1).
+      ...(pairState !== null && pairState.status === PAIR_STATUS.WAITING && typeof pairState.pairCode === 'string' && pairState.pairCode !== ''
+        ? { pairCode: pairState.pairCode }
+        : {}),
       slotIdPrefix: prefixOf(pairState?.slotId ?? ''),
       deviceKeyPrefix: prefixOf(binding?.deviceKey ?? pairState?.deviceKey ?? ''),
       devicePubKeyPrefix: prefixOf(binding?.devicePubKey ?? '', 12),

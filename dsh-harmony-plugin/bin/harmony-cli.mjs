@@ -78,6 +78,7 @@ function usage() {
       '',
       '选项：--json --dsh-home <dir> --base-url <url> --token <t> --name <n>',
       '      --wait-ms <ms> --no-wait --payload <json|base64url> --session-id <id>',
+      '      --code <XXXX-XXXX> --device-pubkey <k> --nonce <n> --name <n>',
     ].join('\n') + '\n',
   )
 }
@@ -178,6 +179,9 @@ async function commandPair(dshHome) {
 
   // The QR URL is the connector handoff channel; it is never logged.
   process.stdout.write(`QR_URL ${started.qrUrl}\n`)
+  // The readable code is the no-camera path: the Plugins page shows it and the App sends it
+  // back in the binding message (design §4.2.1).
+  process.stdout.write(`PAIR_CODE ${started.pairCode}\n`)
 
   const waitMs = flag('no-wait')
     ? 0
@@ -204,6 +208,7 @@ async function commandPair(dshHome) {
       slotIdPrefix: view.slotIdPrefix,
       deviceKeyPrefix: view.deviceKeyPrefix,
       sessionId: view.sessionId,
+      pairCode: started.pairCode,
       qrUrl: started.qrUrl,
       fragmentKey: started.fragmentKey,
       loopback,
@@ -271,11 +276,22 @@ async function commandBind(dshHome) {
       return
     }
   }
-  if (text === '') {
+  // `--code` is the no-camera shorthand: the readable pairing code plus the device key, no payload.
+  const code = option('code')
+  if (text === '' && code === '') {
     fail('INVALID_MESSAGE', '缺少 --payload（DSH_HARMONY_BIND_V1 的 JSON 负载或 base64url）。', 2)
     return
   }
-  const payload = parseBindPayloadText(text)
+  let payload = text === '' ? {} : parseBindPayloadText(text)
+  if (code !== '') {
+    payload = {
+      ...(payload ?? {}),
+      code,
+      ...(option('device-pubkey') === '' ? {} : { devicePubKey: option('device-pubkey') }),
+      ...(option('nonce') === '' ? {} : { nonce: option('nonce') }),
+      ...(option('name') === '' ? {} : { name: option('name') }),
+    }
+  }
   if (payload === null) {
     fail('INVALID_MESSAGE', '负载不是合法 JSON。', 4)
     return

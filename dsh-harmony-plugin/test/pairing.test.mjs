@@ -8,7 +8,9 @@ import {
   createPairingService,
   decodeQrUrl,
   isDevicePublicKey,
+  mintPairCode,
   normalizeBaseUrl,
+  pairCodeMatches,
 } from '../src/pairing.mjs'
 import { bindPayload, makeDshHome, newDevicePublicKey, newNonce } from './helpers.mjs'
 
@@ -234,4 +236,65 @@ test('an invalid nonce is rejected', async () => {
   } finally {
     await home.cleanup()
   }
+})
+
+
+test('the readable pairing code binds a slot without a QR fragment', async () => {
+  const home = await makeDshHome()
+  try {
+    const { store, pairing } = makeService(home.dir)
+    const started = await pairing.startPair({ baseUrl: 'https://dsh.example.test', token: 'launch-token' })
+    assert.equal(started.ok, true)
+    assert.match(started.pairCode, /^[A-Z2-9]{4}-[A-Z2-9]{4}$/)
+    // The view offers the code so the Plugins page can show it.
+    assert.equal((await store.redacted()).pairCode, started.pairCode)
+
+    const result = await pairing.confirm({
+      code: started.pairCode,
+      nonce: newNonce(),
+      devicePubKey: newDevicePublicKey(),
+      name: 'nova 14',
+    }, { sessionId: 'session-code' })
+    assert.equal(result.ok, true)
+    assert.equal(result.status, 'bound')
+    assert.equal(result.sessionId, 'session-code')
+    // Once bound the code is no longer part of the redacted view.
+    const view = await store.redacted()
+    assert.equal(view.bound, true)
+    assert.equal('pairCode' in view, false)
+  } finally {
+    await home.cleanup()
+  }
+})
+
+test('a wrong pairing code is refused without touching the slot', async () => {
+  const home = await makeDshHome()
+  try {
+    const { store, pairing } = makeService(home.dir)
+    const started = await pairing.startPair({ baseUrl: 'https://dsh.example.test', token: 'launch-token' })
+    const wrong = started.pairCode === 'AAAA-AAAA' ? 'BBBB-BBBB' : 'AAAA-AAAA'
+    const result = await pairing.confirm({
+      code: wrong,
+      nonce: newNonce(),
+      devicePubKey: newDevicePublicKey(),
+    })
+    assert.equal(result.ok, false)
+    assert.equal(result.code, PAIR_ERROR.CODE_MISMATCH)
+    assert.equal((await store.redacted()).bound, false)
+  } finally {
+    await home.cleanup()
+  }
+})
+
+test('mintPairCode stays readable and pairCodeMatches ignores case and padding', () => {
+  for (let i = 0; i < 32; i += 1) {
+    const code = mintPairCode()
+    assert.match(code, /^[A-Z2-9]{4}-[A-Z2-9]{4}$/)
+    // No look-alike characters a phone keyboard makes ambiguous.
+    assert.equal(/[01OI]/.test(code), false)
+  }
+  assert.equal(pairCodeMatches('k7qm-3zpa', 'K7QM-3ZPA'), true)
+  assert.equal(pairCodeMatches('K7QM-3ZPB', 'K7QM-3ZPA'), false)
+  assert.equal(pairCodeMatches('', 'K7QM-3ZPA'), false)
+  assert.equal(pairCodeMatches(undefined, 'K7QM-3ZPA'), false)
 })
