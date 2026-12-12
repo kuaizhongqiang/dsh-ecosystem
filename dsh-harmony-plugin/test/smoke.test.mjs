@@ -67,6 +67,10 @@ test('apply registers both tools, the connector card and the pre-step listener',
     }
     const dispose = apply(ctx, { dshHome: home.dir, logLevel: 'silent' })
     assert.deepEqual(tools.map((tool) => tool.name), ['harmony_status', 'harmony_devices'])
+    // The Plugins-page account is registered one macrotask later (issue #117): a synchronous
+    // call loses the account because `connectorAccounts` is not reachable yet.
+    assert.equal(accounts.length, 0)
+    await new Promise((resolve) => setTimeout(resolve, 0))
     assert.equal(accounts.length, 1)
     assert.equal(accounts[0].name, 'harmony')
     assert.deepEqual(accounts[0].cli.program, 'harmony-cli')

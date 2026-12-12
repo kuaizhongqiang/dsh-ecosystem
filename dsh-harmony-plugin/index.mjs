@@ -53,8 +53,13 @@ export function createHarmonyService(options = {}) {
 }
 
 /**
- * Cordis entry point. Registration is synchronous so a broken state file or a
- * missing service can never keep the profile from starting.
+ * Cordis entry point.
+ *
+ * `apply` returns the disposer; it must **not** also call `ctx.effect(() => disposeAll())`.
+ * Cordis runs a plain function effect immediately, so that call disposed the freshly
+ * registered connector account (and the tools/listener) during activation — the Plugins
+ * page then had no account and no "scan to bind" button (issue #117). Registration is
+ * still synchronous; the timer only defers it past the current activation turn.
  *
  * @param {object} ctx
  * @param {object} [config]
@@ -86,18 +91,42 @@ export function apply(ctx, config) {
     }
   }
 
-  if (ctx.cliAccounts && typeof ctx.cliAccounts.register === 'function') {
-    try {
-      const handle = registerCliAccount(ctx, {
-        status,
-        baseUrl: service.config.publicUrl,
-        waitMs: service.config.cliWaitMs,
-        log,
-      })
-      if (typeof handle?.dispose === 'function') disposers.push(() => handle.dispose())
-    } catch (error) {
-      log('warn', 'harmony connector registration failed', { code: error?.code ?? 'ERROR' })
+  {
+    // Register one macrotask later: `ctx.cliAccounts.register()` publishes the
+    // Plugins-page account through a nested `connectorAccounts` injection, and
+    // that service is not reachable yet while this row is still activating. A
+    // synchronous call returns a handle but the account never appears, so the
+    // page shows no "scan to bind" button (dsh-weixin registers from its async
+    // start for the same reason). The disposer cancels the pending timer.
+    let disposed = false
+    const registerConnector = () => {
+      if (disposed) return
+      // The service lookup belongs inside the deferred callback: during activation the
+      // account surface may not be reachable yet, which is exactly what dropped the card.
+      if (!ctx.cliAccounts || typeof ctx.cliAccounts.register !== 'function') {
+        log('warn', 'harmony connector service unavailable', {})
+        return
+      }
+      try {
+        const handle = registerCliAccount(ctx, {
+          status,
+          baseUrl: service.config.publicUrl,
+          waitMs: service.config.cliWaitMs,
+          log,
+        })
+        if (typeof handle?.dispose === 'function') disposers.push(() => handle.dispose())
+      } catch (error) {
+        log('warn', 'harmony connector registration failed', {
+          code: error?.code ?? 'ERROR',
+          message: String(error?.message ?? error).slice(0, 200),
+        })
+      }
     }
+    const timer = setTimeout(registerConnector, 0)
+    disposers.push(() => {
+      disposed = true
+      clearTimeout(timer)
+    })
   }
 
   if (typeof ctx.on === 'function') {
@@ -108,14 +137,6 @@ export function apply(ctx, config) {
       log('warn', 'harmony pre-step listener registration failed', {
         code: error?.code ?? 'ERROR',
       })
-    }
-  }
-
-  if (typeof ctx.effect === 'function') {
-    try {
-      ctx.effect(() => disposeAll())
-    } catch {
-      // `ctx.effect` is a convenience; the returned disposer still works.
     }
   }
 
