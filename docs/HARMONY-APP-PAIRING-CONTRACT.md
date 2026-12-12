@@ -60,9 +60,37 @@ Content-Type: application/json
 
 - 必须的请求头：`Host` 与 `--trusted-host` 一致；`Origin` 同 authority（或不发）。不匹配：**403**。
 - 无 cookie：**401**。
-- payload 形状注意：远程 RPC 是 **`{"args":{…}}`**，`session/list` 的 args 里还要一层 `_request`。
-  发 `{"payload":{}}` 会得到 `gateway/arguments-invalid: missing "_request"`。
+- payload 形状注意：远程 RPC 是 **`{"args":{…}}`**；args 里还要再套一层**方法参数名**，而这个名字
+  **按方法不同**（见 §3.0）。发 `{"payload":{}}` 会得到 `gateway/arguments-invalid`。
 - 成功：**200**，body 是 `{"type":"server-response","rpcId":"…","result":{"ok":true,"value":…}}`。
+
+### 3.0 RPC 方法参数名（按方法区分，2026-12-12 实测）
+
+`args` 里的外层字段名取自 typert 描述符的参数名，**不是统一的 `_request`**：
+
+| method | args 外层字段 |
+|---|---|
+| `session/list` | `_request` |
+| `session/create` | `request` |
+| `session/prompt` | `request` |
+| `session/cancel` / `control` / `follow` / `fork` / `state` / `events` / `page` / `search` / `projections` / `rename` / `selectModel` / `attachment` / `wait` / `updateQueue` / `observe*` | `request` |
+
+依据：`deepseek-harness` 当前 commit `5bd110c7c8` 的 `packages/api/session-controller/lib/typert.host.js`
+（20 个 session 方法里 19 个用 `request`，只有 `list` 用 `_request`）。
+
+```jsonc
+// session/create → 200
+{"type":"client-request","rpcId":"…","method":"session/create","payload":{"args":{"request":{…}}}}
+
+// session/prompt → 200
+{"type":"client-request","rpcId":"…","method":"session/prompt","payload":{"args":{"request":{"sessionId":"…","text":"…"}}}}
+
+// session/list → 200（注意是 _request）
+{"type":"client-request","rpcId":"…","method":"session/list","payload":{"args":{"_request":{}}}}
+```
+
+> 写错名字的表现是 `gateway/arguments-invalid`（`missing "_request"` 或 `unexpected "request"`），
+> 按这张表核对即可，不需要猜。
 
 ### 3.1 绑定确认（核心新增）
 

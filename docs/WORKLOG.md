@@ -1,5 +1,12 @@
 # dsh-launcher 生态计划 —— 工作日志
 
+## 2026-12-12 真机绑定完成 + RPC args 名按方法区分（#123）
+
+- 真机 `nova 14 活力版` 用配对码/整条链接完成绑定：服务端 `pair-state.json` → `bound`、`pairCode` 消失、`binding.json` 落盘（0600），`sessionId` 与 App 侧一致。
+- **RPC args 外层字段名按方法不同**（此前契约只写了 `_request`）：`session/list` 用 `_request`，`session/create` / `session/prompt` 以及其余 17 个 session 方法用 `request`。
+  依据 `deepseek-harness` 当前 commit 的 `packages/api/session-controller/lib/typert.host.js`，并在运行实例上以"空 args 触发校验错误"实测确认（`missing "_request"` vs `missing "request"`）。
+- 契约文档新增 §3.0（含三种方法的完整调用示例与写错名字的表现），§3 的旧说明改为指向 §3.0。
+
 ## 2026-12-12 鸿蒙 App 配对契约（配对码版，交付 App 侧）
 
 新增 `docs/HARMONY-APP-PAIRING-CONTRACT.md`：把 App 侧要接的东西写死成一份契约——
