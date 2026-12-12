@@ -16,7 +16,7 @@
 // 不做：重启 dsh（由调用者决定；重启会中断当前会话）。
 
 import { execFileSync } from 'node:child_process'
-import { existsSync, readFileSync, writeFileSync, copyFileSync } from 'node:fs'
+import { chmodSync, existsSync, readFileSync, writeFileSync, copyFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -116,6 +116,21 @@ try {
   console.error(`依赖安装失败：${error?.message ?? error}`)
   console.error(`可手动在 ${profileDir} 运行 pnpm install（或 npm install）；回滚用 ${backup}`)
   process.exit(1)
+}
+
+// 插件页的「扫码绑定」直接 spawn bin/harmony-cli.mjs；POSIX 上没有可执行位就是 EACCES，
+// 配对会瞬间失败、二维码永远不出现（issue #118）。npm/pnpm 保留 package.json 的 bin 权限，
+// 但本地 `file:` 安装与手工拷贝都可能丢位，这里补一次幂等 chmod。
+if (process.platform !== 'win32' && !uninstall) {
+  const cli = join(profileDir, 'node_modules', '@kuaizhongqiang', 'dsh-harmony', 'bin', 'harmony-cli.mjs')
+  try {
+    if (existsSync(cli)) {
+      chmodSync(cli, 0o755)
+      console.log(`已确保可执行位：${cli}`)
+    }
+  } catch (error) {
+    console.warn(`警告：无法设置 ${cli} 的可执行位（${error?.message ?? error}）；卡片出码会失败`)
+  }
 }
 
 console.log('')
