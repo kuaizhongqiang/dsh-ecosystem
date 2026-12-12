@@ -88,20 +88,30 @@ writeFileSync(pkgPath, `${JSON.stringify(next, null, 2)}\n`)
 console.log(`${uninstall ? '移除' : '写入'} package.json 完成`)
 
 function installDependencies() {
-  const attempts = [
-    ['pnpm', ['install', '--reporter=silent']],
-    ['npm', ['install', '--no-audit', '--no-fund']],
-  ]
+  // Windows: `npm`/`pnpm` resolve to .ps1/.cmd shims, which `execFileSync`
+  // cannot spawn without a shell; try the .cmd names first.
+  const win = process.platform === 'win32'
+  const attempts = win
+    ? [
+        ['pnpm.cmd', ['install', '--reporter=silent']],
+        ['pnpm', ['install', '--reporter=silent']],
+        ['npm.cmd', ['install', '--no-audit', '--no-fund']],
+        ['npm', ['install', '--no-audit', '--no-fund']],
+      ]
+    : [
+        ['pnpm', ['install', '--reporter=silent']],
+        ['npm', ['install', '--no-audit', '--no-fund']],
+      ]
   let lastError
   for (const [bin, args] of attempts) {
     try {
-      execFileSync(bin, args, { cwd: profileDir, stdio: 'inherit', timeout: 600_000 })
+      execFileSync(bin, args, { cwd: profileDir, stdio: 'inherit', timeout: 600_000, shell: win })
       console.log(`${bin} install 完成`)
       return
     } catch (error) {
       lastError = error
       if (error?.code === 'ENOENT') {
-        console.log(`${bin} 不在 PATH，尝试下一个包管理器`)
+        console.log(`${bin} 不可用，尝试下一个包管理器`)
         continue
       }
       break

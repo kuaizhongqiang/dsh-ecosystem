@@ -179,10 +179,11 @@ iLink 的 `get_bot_qrcode` / `get_qrcode_status` / `getupdates` / `sendmessage`�
 6. mount 反代下外部路径与 cookie Path 是否一致。
 7. **扫码 SDK 能否返回带 `#fragment` 的完整 URL**（`slotId` / `pluginPubKey` 都在 fragment 中）；此项是 P0 spike 的首要验证点，若拿不到 fragment，需改为扫码后由 App 向用户索取配对码或改用完整二维码图片解析。
 
-**P1 实施结论（2026-12-12，已落盘）**：本机 SDK（`D:\Harmony\DevEco Studio\sdk\default`，API 26）**不含**
-Huawei Scan Kit / barcode 检测 API，端内扫码拿不到 fragment。已按本项预案落地「整条配对链接粘贴/分享」：
-`dsh-harmony-app/src/main/ets/transport/pairing.ets` 的 `parsePairLink()` 解析 query token 与
-`#dsh-harmony-v3=` 片段。后续若接入扫描能力，只需把扫描文本交给同一函数。
+**P1 实施结论（2026-12-12 修订）**：此前「SDK 不含 Scan Kit」的结论有误——本机 SDK 的 `hms`
+侧包含 `@kit.ScanKit`（`@hms.core.scan.scanBarcode`），真机 `nova 14` 上默认界面扫码可用，且返回
+`ScanResult.originalValue` 为**完整 URL（含 `#dsh-harmony-v3=` fragment）**，验证点 7 通过。
+`pages/PairPage.ets` 的输入面按 §4.2.1 以**配对码/整条链接**为主；扫码作为次要入口（系统扫码界面，
+相机已预授权，取消码 1000500002 已处理），扫描文本交给 `transport/pairing.ets` 的 `parsePairLink()`。
 
 ## 4. 配对与绑定设计
 

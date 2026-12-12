@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Unary RPC over the dsh HTTP carrier (design §5.2, §5.3).
  *
  * `POST /api/{namespace}/{method}` with the Connection envelope; the response
@@ -28,7 +28,7 @@ interface ClientRequestEnvelope {
 }
 
 interface ArgsPayload {
-  args: Object[]
+  args: Record<string, Object>
 }
 
 interface ServerErrorBody {
@@ -81,11 +81,19 @@ export class RpcClient {
    * Call one Remote method.
    * @param namespace - Remote namespace (`session`, `$events`, …).
    * @param method - method name.
-   * @param args - positional arguments.
+   * @param requestBody - the single named argument object of the Remote method.
+   * @param argName - descriptor argument name: "request" for session create/prompt, "_request" for list.
    * @returns the decoded result.
    */
-  async call(namespace: string, method: string, args: Object[]): Promise<RpcCallResult> {
+  async call(
+    namespace: string,
+    method: string,
+    requestBody: Object,
+    argName: string = 'request',
+  ): Promise<RpcCallResult> {
     const endpoint: string = namespace + '/' + method
+    const args: Record<string, Object> = {}
+    args[argName] = requestBody
     const payload: ArgsPayload = { args: args }
     const envelope: ClientRequestEnvelope = {
       type: 'client-request',

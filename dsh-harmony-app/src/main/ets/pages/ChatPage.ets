@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Chat page (design §5.3).
  *
  * One text prompt per turn through `session/prompt`; the stream is subscribed
@@ -172,8 +172,7 @@ struct ChatPage {
       content: [part],
       clientTimeZone: 'Asia/Shanghai',
     }
-    const args: Object[] = [request]
-    const result = await rpc.call('session', 'prompt', args)
+    const result = await rpc.call('session', 'prompt', request)
     if (result.ok) {
       this.status = '已发送。'
       return

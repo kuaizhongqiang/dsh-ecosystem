@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Session list (design §5.3).
  *
  * `session/list` over the authenticated HTTP carrier. Tapping a row opens the
@@ -49,8 +49,7 @@ struct SessionListPage {
         return
       }
       const rpc: RpcClient = new RpcClient(record.baseUrl, cookie)
-      const args: Object[] = [new EmptyRequest()]
-      const result = await rpc.call('session', 'list', args)
+      const result = await rpc.call('session', 'list', new EmptyRequest(), '_request')
       if (!result.ok) {
         this.error = result.error.message
         this.loading = false
