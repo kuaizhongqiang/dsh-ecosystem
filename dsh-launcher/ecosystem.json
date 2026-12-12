@@ -7,7 +7,7 @@
   "plugins": {
     "source": {
       "repo": "https://github.com/kuaizhongqiang/dsh-ecosystem.git",
-      "commit": "547e4ad8cf6b5979f304c887d3affc545fe84507"
+      "commit": "3733c824be77a3832ec99896058116becf07b0b3"
     },
     "packages": [
       {
@@ -85,6 +85,13 @@
         "dir": "dsh-plugins/plugins/free-api-dsh-plugin",
         "sha256": {
           "install.ps1": "5409c418235520d023d62d4a6fef5031edb8b60d7dff65e75394b0ce72742092"
+        }
+      },
+      {
+        "id": "dsh-harmony",
+        "dir": "dsh-harmony-plugin",
+        "sha256": {
+          "install.ps1": "001dafd4878e0d4e887122191e770846af5238aaa2978879eeb09b6896dd1525"
         }
       }
     ]
