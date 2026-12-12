@@ -1,5 +1,40 @@
 # dsh-launcher 生态计划 —— 工作日志
 
+## 2026-12-12 鸿蒙直连壳 P0 服务端侧自测（#104，测试侧，不改实现）
+
+**范围**：不依赖 HarmonyOS 真机的部分（真机与 App 传输层仍待 App 侧）。
+
+**已完成**
+- 服务端链路探针（`scripts/harmony-p0-probe.mjs`，新建）：Node 按 §5.2 重放 App 请求。
+  一次干净运行 **11 passed / 1 failed**（唯一 fail 是设计已过时的 409 项）。
+  实测：`GET /` 401、`GET /?token=` 303 + `dsh-auth-<sha256(authority)>`（52 字符）、
+  `POST /api/session/list` 200（`ok=true`，604 条）、无 cookie 401、非信任 Host 403、跨站 Origin 403、
+  WSS `/api/remote.mux` 101、server Ping ~1.2s 后到达、mux `open $events` 收到 `ready`、
+  二进制帧 close 1003、同 cookie 第二 socket 101（**不是 409**）。
+- 插件自身运行（隔离 `--dsh-home /tmp/harmony-selftest`，未碰真实 `$DSH_HOME`）：
+  离线单测 53/53；CLI `pair`/`status`/`devices`/`bind` 全命令通过（首绑、幂等重放、换绑、
+  `SLOT_MISMATCH`/`NONCE_REPLAYED`/`INVALID_DEVICE_KEY` 退出码 4、`NO_PUBLIC_URL`/`NO_LAUNCH_TOKEN`(3)、
+  `INVALID_BASE_URL`(2)）；`harmony/` 0700 + 三件 JSON 0600；插件自身不落 token/cookie。
+- 验收记录：`docs/HARMONY-P0-SELFTEST-20261212.md`；P0 服务端证据已回 #104。
+
+**三处文档漂移（App 侧按实测实现）**
+1. v1 cookie 实测 `Secure=false`（dsh 听 http，TLS 在反代终结）——不能用它判断链路安全。
+2. 设计 §3.4.3/§7 的 409「同 cookie 重复占用 mux」在当前 commit 已消失，实测 101；
+   App 需自行保证单 mux，且不再写 409 分支。
+3. RPC payload 是 `{ args: { _request: … } }`；mux 流是 `{type:'open',streamId,endpoint,payload:{args:{}}}`。
+
+**新开 issue（测试发现，不由测试方修）**
+- #110 `engines.dsh` 只写 `^0.2.3-alpha.3`，与运行时 `0.3.0-alpha.1` 不匹配（`dsh-weixin` 已兼容 0.3）。
+- #111 `$DSH_HOME/harmony/harmony.log` 权限 0664，违反 §4.5 的 0600。
+- #112 `pair --json` 输出含完整 QR（内含 launch token），与 README「输出只含前缀」冲突。
+
+**时延观察**：`/api/session/list` 单跳 RTT 1.3s–13.2s，WSS 握手 1.1s–8.4s，偶发一次 `socket hang up` 重试即成功
+（Cloudflare 隧道抖动）→ App 侧建议 HTTP 超时 ≥15s、WSS 首连重试 ≥2 次。
+
+**下一步**
+- 待 App 侧 HAP 就绪：真机 §3.4.5 七项 + 插件运行态激活（需装插件并重启 dsh）+ 单槽位换绑验证。
+- 先等 #110 结论，否则 `plugin_manager` 安装路径会被引擎版本门拦住。
+
 ## 2026-12-12 鸿蒙直连壳实施（M11 / #104–#109）
 
 **已完成（P1 绑定 MVP / P3 生命周期与构建 / P4 发布接入）**
